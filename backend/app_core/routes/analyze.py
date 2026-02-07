@@ -1,0 +1,390 @@
+"""Routes handling paper analysis flows (FastAPI)."""
+from __future__ import annotations
+
+import os
+import re
+import time
+
+import numpy as np
+from fastapi import APIRouter, Request, Form, UploadFile, File
+
+from ..utils.converters import convert_numpy_types
+
+router = APIRouter(tags=["analysis"])
+
+
+@router.post("/analyze")
+async def analyze_paper(
+    request: Request,
+    paper_url: str = Form(""),
+    session_id: str = Form(""),
+):
+    state = request.app.state.app_state
+    df = state.df
+    kmeans = state.kmeans
+    api_handler = state.api_handler
+    recommendation = state.recommendation
+    topic_model = state.topic_model
+    visualisation = state.visualisation
+
+    try:
+        if not paper_url:
+            return {"error": "Please provide a paper URL"}
+        if not session_id:
+            return {"error": "Session ID required"}
+        if df is None:
+            return {"error": "Data not loaded. Please run prepare_data.py first."}
+
+        state.progress.create_session(session_id)
+
+        clean_arxiv_id = ""
+        if paper_url:
+            clean_arxiv_id = paper_url.split("/")[-1]
+            clean_arxiv_id = clean_arxiv_id.replace(".pdf", "")
+            clean_arxiv_id = re.sub(r"v\d+$", "", clean_arxiv_id)
+
+        print(f"🔄 Analyzing paper: {paper_url}")
+        start_time = time.time()
+
+        state.progress.send(session_id, "fetch", "Fetching paper from arXiv...")
+        new_paper = api_handler.fetch_new_paper(paper_url)
+        if not new_paper:
+            state.progress.send(session_id, "error", "Failed to fetch paper")
+            return {"error": "Failed to fetch paper. Please check the URL."}
+        state.progress.send(session_id, "fetch", "Paper fetched successfully", completed=True)
+
+        state.progress.send(session_id, "process", "Downloading and processing paper content...")
+        new_paper_data = recommendation.process_new_paper(new_paper)
+        if not new_paper_data:
+            state.progress.send(session_id, "error", "Failed to process paper")
+            return {"error": "Failed to process paper."}
+        state.progress.send(session_id, "process", "Paper content processed and embeddings created", completed=True)
+
+        state.progress.send(session_id, "cluster", "Analyzing similarity with research clusters...")
+        cluster_similarities, most_similar_cluster = recommendation.analyze_paper_cluster_similarity(new_paper_data, df, kmeans)
+        state.progress.send(session_id, "cluster", "Cluster analysis completed", completed=True)
+
+        state.progress.send(session_id, "similar", "Finding most similar papers...")
+        cluster_info = cluster_similarities[most_similar_cluster]
+        cluster_papers = cluster_info["papers"]
+        similarities = cluster_info["similarities"]
+
+        n_top = min(50, len(similarities))
+        top_indices = np.argsort(similarities)[-n_top:][::-1]
+
+        top_papers = []
+        for rank, idx in enumerate(top_indices, 1):
+            paper = cluster_papers.iloc[idx]
+            sim = similarities[idx]
+
+            authors = paper.get("authors", [])
+            if isinstance(authors, str):
+                authors = [authors]
+            elif not isinstance(authors, list):
+                authors = []
+            authors_list = [str(a) for a in authors[:3] if a and str(a) != "nan"] or ["Unknown Authors"]
+
+            pdf_url_val = paper.get("pdf_url", "")
+            arxiv_id = ""
+            try:
+                if pdf_url_val and "arxiv.org" in pdf_url_val:
+                    arxiv_id = pdf_url_val.split("/")[-1].replace(".pdf", "")
+                    arxiv_id = re.sub(r"v\d+$", "", arxiv_id)
+            except Exception:
+                arxiv_id = ""
+
+            top_papers.append({
+                "rank": int(rank),
+                "title": str(paper.get("title", "Untitled")),
+                "similarity": float(sim),
+                "authors": authors_list,
+                "published": paper["published"].strftime("%Y-%m-%d")
+                    if hasattr(paper.get("published"), "strftime")
+                    else str(paper.get("published", "Unknown")),
+                "pdf_url": pdf_url_val,
+                "abstract": "Click to load abstract...",
+                "arxiv_id": arxiv_id,
+            })
+
+        state.progress.send(session_id, "similar", f"Found {len(top_papers)} similar papers", completed=True)
+
+        state.progress.send(session_id, "visualizations", "Generating word clouds and visualizations...")
+        wordclouds = {}
+        saved_topics = topic_model.load_saved_cluster_topics()
+        processed_topics = {}
+
+        def _get_topic_name_only(cluster_id, cluster_papers_local):
+            topic = saved_topics.get(str(cluster_id)) or processed_topics.get(str(cluster_id))
+            if topic:
+                return topic
+            lda_model, _ = topic_model.apply_topic_modeling_to_cluster(cluster_papers_local, num_topics=3)
+            topic = topic_model.generate_cluster_topic_name(lda_model)
+            topic_model.save_cluster_topic(cluster_id, topic)
+            processed_topics[str(cluster_id)] = topic
+            return topic
+
+        def _get_existing_wordcloud_only(cluster_id):
+            return visualisation.generate_wordcloud_base64(None, cluster_id)
+
+        cluster_papers_main = df[df["cluster"] == most_similar_cluster]
+        wc_main = _get_existing_wordcloud_only(most_similar_cluster)
+        if not wc_main:
+            lda_model, _ = topic_model.apply_topic_modeling_to_cluster(cluster_papers_main, num_topics=5)
+            if lda_model:
+                wc_main = visualisation.generate_wordcloud_base64(lda_model, most_similar_cluster)
+        if wc_main:
+            wordclouds[str(most_similar_cluster)] = wc_main
+
+        for cluster_id in sorted(df["cluster"].unique()):
+            if cluster_id == most_similar_cluster:
+                continue
+            existing_wc = _get_existing_wordcloud_only(cluster_id)
+            if existing_wc:
+                wordclouds[str(cluster_id)] = existing_wc
+
+        state.progress.send(session_id, "visualizations", "Visualizations generated", completed=True)
+
+        state.progress.send(session_id, "finalize", "Preparing final results...")
+        cluster_data = []
+        cluster_topics = {}
+
+        for cluster_id, c_info in cluster_similarities.items():
+            cluster_papers_for_topic = df[df["cluster"] == cluster_id]
+            topic_name = _get_topic_name_only(cluster_id, cluster_papers_for_topic)
+            cluster_topics[str(cluster_id)] = topic_name
+            cluster_data.append({
+                "cluster_id": int(cluster_id),
+                "size": int(c_info["num_papers"]),
+                "similarity": float(c_info["mean_similarity"]),
+                "is_assigned": cluster_id == most_similar_cluster,
+                "topic_name": topic_name,
+            })
+
+        main_authors = new_paper_data.get("authors", [])
+        if isinstance(main_authors, str):
+            main_authors = [main_authors]
+        elif not isinstance(main_authors, list):
+            main_authors = []
+        authors_list = [str(a) for a in main_authors if a and str(a) != "nan"] or ["Unknown Authors"]
+
+        result = {
+            "success": True,
+            "paper_title": str(new_paper_data.get("title", "Untitled")),
+            "assigned_cluster": int(most_similar_cluster),
+            "cluster_similarity": float(cluster_similarities[most_similar_cluster]["mean_similarity"]),
+            "top_similar_papers": top_papers,
+            "wordclouds": wordclouds,
+            "total_clusters": int(kmeans.n_clusters),
+            "authors": authors_list,
+            "published": new_paper_data["published"].strftime("%Y-%m-%d")
+                if hasattr(new_paper_data.get("published"), "strftime")
+                else str(new_paper_data.get("published", "Unknown")),
+            "cluster_data": cluster_data,
+            "cluster_topics": cluster_topics,
+            "arxiv_id": clean_arxiv_id,
+            "pdf_url": str(new_paper_data.get("pdf_url", "")) or None,
+        }
+
+        result = convert_numpy_types(result)
+        processing_time = time.time() - start_time
+        print(f"⚡ Analysis completed in {processing_time:.2f} seconds!")
+
+        state.progress.send(session_id, "finalize", "Analysis completed successfully!", completed=True)
+        state.progress.send(session_id, "complete", "Ready to display results", completed=True)
+        return result
+    except Exception as exc:
+        print(f"Error in analyze_paper: {exc}")
+        return {"error": f"An error occurred: {str(exc)}"}
+
+
+@router.post("/analyze-pdf")
+async def analyze_pdf_upload(
+    request: Request,
+    pdf_file: UploadFile = File(...),
+    session_id: str = Form(""),
+):
+    state = request.app.state.app_state
+    df = state.df
+    kmeans = state.kmeans
+    preprocessing = state.preprocessing
+    embedding = state.embedding
+    topic_model = state.topic_model
+    visualisation = state.visualisation
+
+    try:
+        if not pdf_file or pdf_file.filename == "":
+            return {"error": "No file selected"}
+        if not pdf_file.filename.lower().endswith(".pdf"):
+            return {"error": "Please upload a PDF file"}
+        if not session_id:
+            return {"error": "Session ID required"}
+        if df is None:
+            return {"error": "Data not loaded. Please run prepare_data.py first."}
+
+        state.progress.create_session(session_id)
+        print(f"🔄 Analyzing uploaded PDF: {pdf_file.filename}")
+        start_time = time.time()
+
+        state.progress.send(session_id, "upload", "Uploading and saving PDF file...")
+        os.makedirs("temp_uploads", exist_ok=True)
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", pdf_file.filename)
+        temp_filename = os.path.join("temp_uploads", f"upload_{int(time.time())}_{safe_name}")
+        content = await pdf_file.read()
+        with open(temp_filename, "wb") as f:
+            f.write(content)
+
+        temp_basename = os.path.basename(temp_filename)
+        pdf_access_url = f"/api/temp-pdf/{temp_basename}"
+        state.progress.send(session_id, "upload", "PDF uploaded successfully", completed=True)
+
+        state.progress.send(session_id, "extract", "Extracting text from PDF...")
+        raw_text = preprocessing.extract_text_pypdf(temp_filename)
+        if not raw_text or len(raw_text.strip()) < 100:
+            state.progress.send(session_id, "error", "Could not extract sufficient text from PDF")
+            return {"error": "Could not extract sufficient text from PDF."}
+        state.progress.send(session_id, "extract", "Text extracted successfully", completed=True)
+
+        state.progress.send(session_id, "process", "Processing and cleaning text...")
+        preprocessed_text = preprocessing.advanced_preprocessing_simple(raw_text)
+        chunks = preprocessing.create_semantic_chunks_simple(preprocessed_text, max_tokens=400)
+        if not chunks:
+            chunks = [preprocessed_text[:2000]]
+
+        weighted_embed = embedding.generate_embedding(chunks)
+        state.progress.send(session_id, "process", "Text processing completed", completed=True)
+
+        new_paper_data = {
+            "title": pdf_file.filename.replace(".pdf", ""),
+            "authors": ["Unknown Authors"],
+            "published": "Unknown",
+            "text": preprocessed_text,
+            "embedding": weighted_embed,
+            "pdf_url": pdf_access_url,
+        }
+
+        state.progress.send(session_id, "cluster", "Analyzing similarity with research clusters...")
+        cluster_similarities, most_similar_cluster = state.recommendation.analyze_paper_cluster_similarity(new_paper_data, df, kmeans)
+        state.progress.send(session_id, "cluster", "Cluster analysis completed", completed=True)
+
+        state.progress.send(session_id, "similar", "Finding most similar papers...")
+        similar_cluster_papers = cluster_similarities[most_similar_cluster]["papers"]
+        similarities = cluster_similarities[most_similar_cluster]["similarities"]
+
+        paper_similarity_pairs = list(zip(similar_cluster_papers.iterrows(), similarities))
+        paper_similarity_pairs.sort(key=lambda item: item[1], reverse=True)
+
+        max_papers = min(50, len(paper_similarity_pairs))
+        top_papers = []
+        for index, ((_, paper), sim) in enumerate(paper_similarity_pairs[:max_papers]):
+            authors = paper.get("authors", "Unknown Authors")
+            if isinstance(authors, str):
+                try:
+                    authors = eval(authors) if authors.startswith("[") else [authors]
+                except Exception:
+                    authors = [authors]
+            elif not isinstance(authors, list):
+                authors = []
+
+            authors_list = [str(a) for a in authors[:3] if a and str(a) != "nan"] or ["Unknown Authors"]
+            pdf_url_val = paper.get("pdf_url", "")
+            arxiv_id = ""
+            try:
+                if pdf_url_val and "arxiv.org" in pdf_url_val:
+                    arxiv_id = pdf_url_val.split("/")[-1].replace(".pdf", "")
+                    arxiv_id = re.sub(r"v\d+$", "", arxiv_id)
+            except Exception:
+                arxiv_id = ""
+
+            top_papers.append({
+                "rank": int(index + 1),
+                "title": str(paper.get("title", "Untitled")),
+                "similarity": float(sim),
+                "authors": authors_list,
+                "published": paper["published"].strftime("%Y-%m-%d")
+                    if hasattr(paper.get("published"), "strftime")
+                    else str(paper.get("published", "Unknown")),
+                "pdf_url": pdf_url_val,
+                "abstract": "Click to load abstract...",
+                "arxiv_id": arxiv_id,
+            })
+
+        state.progress.send(session_id, "similar", f"Found {len(top_papers)} similar papers", completed=True)
+
+        state.progress.send(session_id, "visualizations", "Generating word clouds and visualizations...")
+        wordclouds = {}
+        saved_topics = topic_model.load_saved_cluster_topics()
+        processed_topics = {}
+
+        def _get_topic_name_only_pdf(cluster_id, cluster_papers_local):
+            topic = saved_topics.get(str(cluster_id)) or processed_topics.get(str(cluster_id))
+            if topic:
+                return topic
+            lda_model, _ = topic_model.apply_topic_modeling_to_cluster(cluster_papers_local, num_topics=3)
+            topic = topic_model.generate_cluster_topic_name(lda_model)
+            topic_model.save_cluster_topic(cluster_id, topic)
+            processed_topics[str(cluster_id)] = topic
+            return topic
+
+        def _get_existing_wordcloud_only_pdf(cluster_id):
+            return visualisation.generate_wordcloud_base64(None, cluster_id)
+
+        cluster_papers_main = df[df["cluster"] == most_similar_cluster]
+        wc_main = _get_existing_wordcloud_only_pdf(most_similar_cluster)
+        if not wc_main:
+            lda_model, _ = topic_model.apply_topic_modeling_to_cluster(cluster_papers_main, num_topics=5)
+            if lda_model:
+                wc_main = visualisation.generate_wordcloud_base64(lda_model, most_similar_cluster)
+        if wc_main:
+            wordclouds[str(most_similar_cluster)] = wc_main
+
+        for cluster_id in sorted(df["cluster"].unique()):
+            if cluster_id == most_similar_cluster:
+                continue
+            existing_wc = _get_existing_wordcloud_only_pdf(cluster_id)
+            if existing_wc:
+                wordclouds[str(cluster_id)] = existing_wc
+
+        cluster_data = []
+        cluster_topics = {}
+        for cluster_id, c_info in cluster_similarities.items():
+            cluster_papers_for_topic = df[df["cluster"] == cluster_id]
+            topic_name = _get_topic_name_only_pdf(cluster_id, cluster_papers_for_topic)
+            cluster_topics[str(cluster_id)] = topic_name
+            cluster_data.append({
+                "cluster_id": int(cluster_id),
+                "size": int(c_info["num_papers"]),
+                "similarity": float(c_info["mean_similarity"]),
+                "is_assigned": cluster_id == most_similar_cluster,
+                "topic_name": topic_name,
+            })
+
+        result = {
+            "success": True,
+            "paper_title": str(new_paper_data.get("title", "Untitled")),
+            "assigned_cluster": int(most_similar_cluster),
+            "cluster_similarity": float(cluster_similarities[most_similar_cluster]["mean_similarity"]),
+            "top_similar_papers": top_papers,
+            "wordclouds": wordclouds,
+            "total_clusters": int(kmeans.n_clusters),
+            "authors": ["Unknown Authors"],
+            "published": "Unknown",
+            "cluster_data": cluster_data,
+            "cluster_topics": cluster_topics,
+            "arxiv_id": None,
+            "pdf_url": pdf_access_url,
+        }
+
+        result = convert_numpy_types(result)
+        state.progress.send(session_id, "visualizations", "Visualizations generated", completed=True)
+        state.progress.send(session_id, "finalize", "Preparing final results...")
+
+        processing_time = time.time() - start_time
+        print(f"⚡ PDF Analysis completed in {processing_time:.2f} seconds!")
+
+        state.progress.send(session_id, "finalize", "Analysis completed successfully!", completed=True)
+        state.progress.send(session_id, "complete", "Ready to display results", completed=True)
+        return result
+
+    except Exception as exc:
+        print(f"Error in analyze_pdf_upload: {exc}")
+        return {"error": f"An error occurred while processing the PDF: {str(exc)}"}

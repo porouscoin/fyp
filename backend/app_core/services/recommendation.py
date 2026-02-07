@@ -1,0 +1,131 @@
+"""Recommend and analyse similar papers."""
+from __future__ import annotations
+
+import os
+import re
+from typing import Dict, Tuple
+
+import numpy as np
+import requests
+from sklearn.metrics.pairwise import cosine_similarity
+
+
+class Recommendation:
+    """Encapsulates PDF processing, embedding, and similarity analysis."""
+
+    def __init__(self, preprocessing, embedding, api_handler):
+        self.preprocessing = preprocessing
+        self.embedding = embedding
+        self.api_handler = api_handler
+
+    def process_new_paper(self, paper):
+        """Download, clean, and embed a paper fetched from arXiv."""
+        try:
+            os.makedirs("pdfs", exist_ok=True)
+            paper_suffix = paper.entry_id.split("/")[-1]
+            pdf_filename = os.path.join("pdfs", f"new_paper_{paper_suffix}.pdf")
+
+            if not os.path.exists(pdf_filename):
+                print(f"📥 Downloading PDF: {paper.pdf_url}")
+                response = requests.get(paper.pdf_url, timeout=45, stream=True)
+                content_length = response.headers.get("content-length")
+                if content_length and int(content_length) > 50 * 1024 * 1024:
+                    print(f"⚠️ PDF too large ({int(content_length) / (1024 * 1024):.1f}MB), using abstract only")
+                    return self._process_paper_abstract_only(paper)
+
+                with open(pdf_filename, "wb") as handle:
+                    for chunk in response.iter_content(chunk_size=8192):
+                        if chunk:
+                            handle.write(chunk)
+
+            file_size = os.path.getsize(pdf_filename)
+            if file_size > 50 * 1024 * 1024:
+                print(f"⚠️ Downloaded PDF too large ({file_size / (1024 * 1024):.1f}MB), using abstract only")
+                os.remove(pdf_filename)
+                return self._process_paper_abstract_only(paper)
+
+            print(f"📄 Extracting text from PDF ({file_size / (1024 * 1024):.1f}MB)")
+            raw_text = self.preprocessing.extract_text_pypdf(pdf_filename)
+
+            if not raw_text or len(raw_text.strip()) < 500:
+                print("⚠️ PDF text extraction failed or insufficient content, using abstract only")
+                return self._process_paper_abstract_only(paper)
+
+            if len(raw_text) > 500000:
+                print(f"⚠️ Text very large ({len(raw_text) / 1000:.1f}KB), truncating to first 200KB")
+                raw_text = raw_text[:200000]
+
+            print(f"🔤 Processing {len(raw_text) / 1000:.1f}KB of text")
+            preprocessed_text = self.preprocessing.advanced_preprocessing_simple(raw_text)
+
+            max_chunks = 20 if len(preprocessed_text) > 100000 else 50
+            chunks = self.preprocessing.create_semantic_chunks_simple(preprocessed_text, max_tokens=800)
+
+            if not chunks:
+                chunks = [preprocessed_text[:4000]]
+            elif len(chunks) > max_chunks:
+                step = len(chunks) // max_chunks
+                chunks = chunks[::step][:max_chunks]
+                print(f"📊 Reduced to {len(chunks)} representative chunks for efficiency")
+
+            print(f"🧠 Generating embeddings for {len(chunks)} chunks")
+            weighted_embed = self.embedding.generate_embedding(chunks)
+
+            return {
+                "title": paper.title,
+                "authors": [author.name for author in paper.authors],
+                "published": paper.published,
+                "text": preprocessed_text[:50000],
+                "embedding": weighted_embed,
+                "pdf_url": paper.pdf_url,
+            }
+        except Exception as exc:  # noqa: BLE001
+            print(f"❌ Error processing paper PDF: {exc}")
+            print("🔄 Falling back to abstract-only processing")
+            return self._process_paper_abstract_only(paper)
+
+    def _process_paper_abstract_only(self, paper):
+        """Fallback path when full PDF processing fails."""
+        try:
+            print("📝 Processing paper using abstract only (faster method)")
+            text_content = f"{paper.title}. {paper.summary if paper.summary else ''}"
+            preprocessed_text = self.preprocessing.advanced_preprocessing_simple(text_content)
+            chunks = [preprocessed_text] if preprocessed_text else [paper.title]
+            print(f"🧠 Generating embedding from abstract ({len(text_content)} chars)")
+            weighted_embed = self.embedding.generate_embedding(chunks)
+
+            return {
+                "title": paper.title,
+                "authors": [author.name for author in paper.authors],
+                "published": paper.published,
+                "text": preprocessed_text,
+                "embedding": weighted_embed,
+                "pdf_url": paper.pdf_url,
+            }
+        except Exception as exc:  # noqa: BLE001
+            print(f"❌ Error in abstract-only processing: {exc}")
+            return None
+
+    def analyze_paper_cluster_similarity(self, new_paper_data: Dict, df, kmeans) -> Tuple[Dict, int]:
+        """Compare a paper embedding with all clusters to find the best match."""
+        new_embedding = new_paper_data["embedding"].reshape(1, -1)
+
+        cluster_similarities = {}
+        for cluster_id in range(kmeans.n_clusters):
+            cluster_papers = df[df.cluster == cluster_id]
+            cluster_embeddings = np.vstack(cluster_papers["embedding"].values)
+
+            similarities = cosine_similarity(new_embedding, cluster_embeddings)[0]
+            mean_similarity = np.mean(similarities)
+            max_similarity = np.max(similarities)
+
+            cluster_similarities[cluster_id] = {
+                "mean_similarity": mean_similarity,
+                "max_similarity": max_similarity,
+                "num_papers": len(cluster_papers),
+                "papers": cluster_papers,
+                "similarities": similarities,
+            }
+
+        most_similar_cluster = max(cluster_similarities.keys(), key=lambda cid: cluster_similarities[cid]["mean_similarity"])
+        return cluster_similarities, most_similar_cluster

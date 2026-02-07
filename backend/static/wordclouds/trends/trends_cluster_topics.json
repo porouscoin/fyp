@@ -1,0 +1,10 @@
+{
+  "0": "Feature, Language",
+  "1": "Task, Dataset",
+  "2": "Video, Question",
+  "3": "Word, Dataset",
+  "4": "Datum, Token",
+  "5": "Word, Result",
+  "6": "Text, Dataset",
+  "7": "Patient, Report"
+}

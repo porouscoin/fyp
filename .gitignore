@@ -1,0 +1,45 @@
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# ── Environment / secrets ──
+.env
+.env.*
+!.env.example
+
+# ── Data files (large / generated) ──
+backend/papers_enhanced.pkl
+backend/papers_enhanced.csv
+backend/papers_trends.pkl
+backend/papers_venues.pkl
+backend/pdfs/
+backend/temp_uploads/
+
+# ── Static generated assets ──
+backend/static/wordclouds/*.png
+backend/static/wordclouds/trends/*.png
+
+# ── Node / Next.js ──
+node_modules/
+frontend/.next/
+frontend/out/
+
+# ── OS files ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE / editor ──
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
