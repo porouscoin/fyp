@@ -398,6 +398,161 @@ a:hover { text-decoration: underline; }
   cursor: not-allowed;
 }
 
+/* Ask / Q&A button */
+.btn-action-qa {
+  font-size: .8rem;
+  padding: .4rem .8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #22d3ee;
+  background: rgba(34,211,238,.12);
+  color: #67e8f9;
+  cursor: pointer;
+  transition: all .2s;
+  font-weight: 500;
+}
+.btn-action-qa:hover {
+  background: #22d3ee;
+  color: #0f172a;
+}
+.btn-action-qa:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* ═══════════════════════════════════════
+   Q&A Modal
+═══════════════════════════════════════ */
+.qa-modal {
+  max-width: 700px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+.qa-paper-title {
+  font-size: .85rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qa-chat-area {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 250px;
+  max-height: 55vh;
+  padding: .5rem 0;
+}
+.qa-empty {
+  text-align: center;
+  padding: 2rem 0;
+  color: var(--text-muted);
+}
+.qa-suggestions {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: center;
+}
+.qa-suggestion-chip {
+  font-size: .8rem;
+  padding: .4rem .8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  transition: all .2s;
+}
+.qa-suggestion-chip:hover {
+  border-color: var(--primary);
+  background: rgba(99,102,241,.15);
+}
+.qa-message {
+  margin-bottom: .75rem;
+}
+.qa-message-label {
+  font-size: .7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin-bottom: .2rem;
+}
+.qa-message-user .qa-message-label { color: var(--primary-hover); }
+.qa-message-assistant .qa-message-label { color: #22d3ee; }
+.qa-message-content {
+  font-size: .9rem;
+  line-height: 1.6;
+  padding: .6rem .8rem;
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.qa-message-user .qa-message-content {
+  background: rgba(99,102,241,.12);
+  border: 1px solid rgba(99,102,241,.25);
+}
+.qa-message-assistant .qa-message-content {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.qa-error {
+  color: var(--error);
+  font-size: .85rem;
+  padding: .5rem .8rem;
+  margin-bottom: .5rem;
+}
+.qa-input-area {
+  display: flex;
+  gap: .5rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border);
+  margin-top: .5rem;
+}
+.qa-input {
+  flex: 1;
+  padding: .6rem .8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .9rem;
+  outline: none;
+  transition: border-color .2s;
+}
+.qa-input:focus {
+  border-color: var(--primary);
+}
+.qa-input:disabled {
+  opacity: .6;
+}
+.qa-send-btn {
+  padding: .6rem 1rem;
+  font-size: 1rem;
+  min-width: 48px;
+}
+/* typing dots */
+.qa-typing {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 0;
+}
+.qa-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: qaDotBounce .6s ease-in-out infinite;
+}
+.qa-dot:nth-child(2) { animation-delay: .15s; }
+.qa-dot:nth-child(3) { animation-delay: .3s; }
+@keyframes qaDotBounce {
+  0%, 100% { opacity: .3; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-4px); }
+}
+
 /* ═══════════════════════════════════════
    TRENDS – Cluster Cards
 ═══════════════════════════════════════ */

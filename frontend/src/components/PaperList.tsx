@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { apiJsonPost } from '@/lib/api';
 import type { Paper } from '@/lib/types';
 import PaperSummaryModal from './PaperSummaryModal';
+import PaperQAModal from './PaperQAModal';
 
 const PAGE_SIZE = 10;
 
@@ -18,6 +19,7 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
   const [abstracts, setAbstracts] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [summarizePaper, setSummarizePaper] = useState<Paper | null>(null);
+  const [qaPaper, setQaPaper] = useState<Paper | null>(null);
 
   const totalPages = Math.ceil(papers.length / PAGE_SIZE);
   const visible = papers.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -103,6 +105,14 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
                 📝 Summarize
               </button>
             )}
+            {showActions && (paper.arxiv_id || paper.pdf_url) && (
+              <button
+                className="btn btn-action-qa"
+                onClick={() => setQaPaper(paper)}
+              >
+                💬 Ask
+              </button>
+            )}
           </div>
         </div>
       ))}
@@ -114,6 +124,16 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
           pdfUrl={summarizePaper.pdf_url || null}
           title={summarizePaper.title}
           onClose={() => setSummarizePaper(null)}
+        />
+      )}
+
+      {/* Paper Q&A Modal */}
+      {qaPaper && (
+        <PaperQAModal
+          arxivId={qaPaper.arxiv_id || null}
+          pdfUrl={qaPaper.pdf_url || null}
+          title={qaPaper.title}
+          onClose={() => setQaPaper(null)}
         />
       )}
 

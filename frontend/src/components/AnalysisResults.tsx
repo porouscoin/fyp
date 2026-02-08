@@ -9,6 +9,7 @@ import NetworkGraph from './NetworkGraph';
 import WordcloudModal from './WordcloudModal';
 import SummaryPanel from './SummaryPanel';
 import PaperSummaryModal from './PaperSummaryModal';
+import PaperQAModal from './PaperQAModal';
 
 export default function AnalysisResults({
   result,
@@ -23,6 +24,7 @@ export default function AnalysisResults({
   const [wordcloudModal, setWordcloudModal] = useState<{ clusterId: string; base64: string } | null>(null);
   const [wordclouds, setWordclouds] = useState(result.wordclouds);
   const [showMainSummary, setShowMainSummary] = useState(false);
+  const [showMainQA, setShowMainQA] = useState(false);
 
   // Background load remaining wordclouds
   const loadMore = useCallback(async () => {
@@ -83,6 +85,14 @@ export default function AnalysisResults({
               onClick={() => setShowMainSummary(true)}
             >
               📝 Summarize Paper
+            </button>
+          )}
+          {(result.arxiv_id || result.pdf_url) && (
+            <button
+              className="btn btn-action-qa"
+              onClick={() => setShowMainQA(true)}
+            >
+              💬 Ask Questions
             </button>
           )}
         </div>
@@ -152,6 +162,16 @@ export default function AnalysisResults({
           pdfUrl={result.pdf_url}
           title={result.paper_title}
           onClose={() => setShowMainSummary(false)}
+        />
+      )}
+
+      {/* Main Paper Q&A Modal */}
+      {showMainQA && (
+        <PaperQAModal
+          arxivId={result.arxiv_id || null}
+          pdfUrl={result.pdf_url || null}
+          title={result.paper_title}
+          onClose={() => setShowMainQA(false)}
         />
       )}
     </div>

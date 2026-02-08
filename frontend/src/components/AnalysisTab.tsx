@@ -9,6 +9,7 @@ import ArxivAnalyze from './ArxivAnalyze';
 import AnalysisResults from './AnalysisResults';
 import ProgressTracker from './ProgressTracker';
 import PaperSummaryModal from './PaperSummaryModal';
+import PaperQAModal from './PaperQAModal';
 
 type InputMode = 'keywords' | 'upload' | 'arxiv';
 
@@ -19,6 +20,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [summarizePaper, setSummarizePaper] = useState<Paper | null>(null);
+  const [qaPaper, setQaPaper] = useState<Paper | null>(null);
 
   const isReady = status?.status === 'ready';
 
@@ -163,6 +165,14 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
                     📝 Summarize
                   </button>
                 )}
+                {(paper.arxiv_id || paper.pdf_url) && (
+                  <button
+                    className="btn btn-action-qa"
+                    onClick={() => setQaPaper(paper)}
+                  >
+                    💬 Ask
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -176,6 +186,16 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
           pdfUrl={summarizePaper.pdf_url || null}
           title={summarizePaper.title}
           onClose={() => setSummarizePaper(null)}
+        />
+      )}
+
+      {/* Paper Q&A Modal */}
+      {qaPaper && (
+        <PaperQAModal
+          arxivId={qaPaper.arxiv_id || null}
+          pdfUrl={qaPaper.pdf_url || null}
+          title={qaPaper.title}
+          onClose={() => setQaPaper(null)}
         />
       )}
 
