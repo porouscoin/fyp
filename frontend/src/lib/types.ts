@@ -75,3 +75,21 @@ export interface SummarizeResult {
   message?: string;
   sections?: SectionSummary[];
 }
+
+export interface QAMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  sources?: QASource[];
+}
+
+export interface QASource {
+  text: string;
+  page: number;
+  snippet: string;
+}
+
+export interface QAResult {
+  success: boolean;
+  answer: string;
+  sources?: QASource[];
+}

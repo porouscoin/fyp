@@ -22,6 +22,7 @@ from .services.topic_model import TopicModel
 from .services.visualisation import Visualisation
 from .services.summarizer import Summarizer
 from .services.trends import TrendsService
+from .services.rag_qa import PaperQA
 
 
 @dataclass
@@ -40,6 +41,7 @@ class AppState:
     nlp: spacy.language.Language
     summarizer: Summarizer
     trends_service: Optional[TrendsService]
+    paper_qa: PaperQA
 
 
 def _load_spacy_model():
@@ -67,6 +69,7 @@ def init_app_state() -> AppState:
     visualisation = Visualisation()
     recommendation = Recommendation(preprocessing, embedding, api_handler)
     summarizer = Summarizer()
+    paper_qa = PaperQA()
     progress = ProgressManager()
 
     df = None
@@ -124,4 +127,5 @@ def init_app_state() -> AppState:
         nlp=nlp,
         summarizer=summarizer,
         trends_service=trends_service,
+        paper_qa=paper_qa,
     )

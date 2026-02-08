@@ -13,6 +13,7 @@ from app_core.routes import (
     system_router,
     progress_router,
     trends_router,
+    qa_router,
 )
 
 app = FastAPI(title="resembl API", version="1.0.0")
@@ -39,6 +40,7 @@ app.include_router(search_router, prefix="/api")
 app.include_router(system_router, prefix="/api")
 app.include_router(progress_router, prefix="/api")
 app.include_router(trends_router, prefix="/api")
+app.include_router(qa_router, prefix="/api")
 
 
 @app.get("/api/health")
