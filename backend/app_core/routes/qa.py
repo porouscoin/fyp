@@ -1,7 +1,10 @@
 """Q&A route – ask questions about a paper via RAG."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+import os
+
+from fastapi import APIRouter, Request, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -30,3 +33,26 @@ async def paper_qa(request: Request, body: QARequest):
         chat_history=body.chat_history,
     )
     return result
+
+
+@router.get("/pdf-proxy")
+async def pdf_proxy(
+    request: Request,
+    arxiv_id: Optional[str] = Query(None),
+    pdf_url: Optional[str] = Query(None),
+):
+    """Serve a paper's PDF for the in-app viewer (avoids CORS issues)."""
+    state = request.app.state.app_state
+    qa = state.paper_qa
+
+    try:
+        local_path = qa.resolve_pdf_path(arxiv_id=arxiv_id, pdf_url=pdf_url)
+        if not os.path.exists(local_path):
+            return {"error": "PDF not found"}
+        return FileResponse(
+            local_path,
+            media_type="application/pdf",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+    except Exception as exc:
+        return {"error": str(exc)}

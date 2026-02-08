@@ -59,8 +59,8 @@ class PaperQA:
         self.model = model
         self.endpoint = endpoint
         self._limiter = _RateLimiter()
-        # paper_key -> (timestamp, chunks)
-        self._chunk_cache: Dict[str, Tuple[datetime, List[str]]] = {}
+        # paper_key -> (timestamp, chunks)  where chunks = List[{text, page}]
+        self._chunk_cache: Dict[str, Tuple[datetime, List[Dict[str, object]]]] = {}
         self._cache_lock = threading.Lock()
 
     # ── public API ────────────────────────────────────────────────────
@@ -74,29 +74,98 @@ class PaperQA:
     ) -> Dict[str, object]:
         """Answer *question* about a paper identified by arxiv_id or pdf_url."""
         if not self.api_key:
-            return {"success": False, "answer": "Groq API key is not configured."}
+            return {"success": False, "answer": "Groq API key is not configured.", "sources": []}
 
         paper_key = arxiv_id or pdf_url
         if not paper_key:
-            return {"success": False, "answer": "An ArXiv ID or PDF URL is required."}
+            return {"success": False, "answer": "An ArXiv ID or PDF URL is required.", "sources": []}
 
         try:
             chunks = self._get_chunks(arxiv_id, pdf_url, title)
         except Exception as exc:
-            return {"success": False, "answer": f"Failed to load paper: {exc}"}
+            return {"success": False, "answer": f"Failed to load paper: {exc}", "sources": []}
 
         if not chunks:
-            return {"success": False, "answer": "Could not extract text from the paper."}
+            return {"success": False, "answer": "Could not extract text from the paper.", "sources": []}
 
-        # Retrieve most relevant chunks
+        # Retrieve most relevant chunks (with page info)
         relevant = self._retrieve(question, chunks)
-        context = "\n\n---\n\n".join(relevant)
+        context = "\n\n---\n\n".join(str(c["text"]) for c in relevant)
+
+        # Build sources for the frontend
+        sources = []
+        for c in relevant:
+            full_text = str(c["text"])
+            snippet = full_text[:200].strip()
+            if len(full_text) > 200:
+                snippet += "..."
+            sources.append({
+                "text": full_text,
+                "page": int(c["page"]),
+                "snippet": snippet,
+            })
 
         # Build messages
         messages = self._build_messages(question, context, title, chat_history)
 
         # Call Groq
-        return self._call_llm(messages)
+        result = self._call_llm(messages)
+        result["sources"] = sources
+        return result
+
+    def resolve_pdf_path(
+        self,
+        arxiv_id: Optional[str] = None,
+        pdf_url: Optional[str] = None,
+    ) -> str:
+        """Resolve a paper to a local file path, downloading if needed.
+
+        Used by the PDF proxy endpoint.
+        """
+        resolved_url = pdf_url
+        if resolved_url:
+            resolved_url = str(resolved_url)
+            if resolved_url.startswith("/api/temp-pdf/"):
+                fname = os.path.basename(resolved_url)
+                local_path = os.path.abspath(os.path.join("temp_uploads", fname))
+                if os.path.exists(local_path):
+                    return local_path
+                raise FileNotFoundError(f"Uploaded PDF not found: {fname}")
+
+        # For arxiv or external URLs, download to a temp cache
+        if not resolved_url and arxiv_id:
+            clean_id = re.sub(r"v\d+$", "", arxiv_id.split("/")[-1].replace(".pdf", ""))
+            cache_path = os.path.join("temp_uploads", f"arxiv_{clean_id}.pdf")
+            if os.path.exists(cache_path):
+                return cache_path
+            search = arxiv.Search(id_list=[clean_id])
+            results = list(search.results())
+            if not results:
+                raise ValueError(f"No paper found for ID {clean_id}")
+            resolved_url = str(results[0].pdf_url)
+            if resolved_url.startswith("http://arxiv.org"):
+                resolved_url = resolved_url.replace("http://", "https://", 1)
+
+        if not resolved_url:
+            raise ValueError("No PDF URL or ArXiv ID provided.")
+
+        # Check if local/absolute path
+        if os.path.isabs(resolved_url) and os.path.exists(resolved_url):
+            return resolved_url
+
+        # Download to cache
+        os.makedirs("temp_uploads", exist_ok=True)
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(resolved_url) or "paper")
+        cache_path = os.path.join("temp_uploads", f"proxy_{safe}.pdf")
+        if os.path.exists(cache_path):
+            return cache_path
+
+        print(f"🌐 Downloading PDF for proxy: {resolved_url}")
+        resp = requests.get(resolved_url, timeout=60)
+        resp.raise_for_status()
+        with open(cache_path, "wb") as f:
+            f.write(resp.content)
+        return cache_path
 
     # ── chunking & caching ────────────────────────────────────────────
     def _get_chunks(
@@ -104,7 +173,7 @@ class PaperQA:
         arxiv_id: Optional[str],
         pdf_url: Optional[str],
         title: Optional[str],
-    ) -> List[str]:
+    ) -> List[Dict[str, object]]:
         key = arxiv_id or pdf_url or ""
         with self._cache_lock:
             cached = self._chunk_cache.get(key)
@@ -113,11 +182,10 @@ class PaperQA:
                 if datetime.now() - ts < timedelta(hours=CACHE_TTL_HOURS):
                     return chunks
 
-        # Resolve PDF URL if only arxiv_id provided
+        # Resolve PDF URL
         resolved_url = pdf_url
         if resolved_url:
             resolved_url = str(resolved_url)
-            # Handle relative /api/temp-pdf/... paths from uploaded PDFs
             if resolved_url.startswith("/api/temp-pdf/"):
                 fname = os.path.basename(resolved_url)
                 local_path = os.path.abspath(os.path.join("temp_uploads", fname))
@@ -135,16 +203,16 @@ class PaperQA:
             if resolved_url.startswith("http://arxiv.org"):
                 resolved_url = resolved_url.replace("http://", "https://", 1)
 
-        text = self._download_and_extract(str(resolved_url))
-        text = self._clean(text)
-        chunks = self._chunk_text(text)
+        pages = self._download_and_extract_pages(str(resolved_url))
+        chunks = self._chunk_pages(pages)
 
         with self._cache_lock:
             self._chunk_cache[key] = (datetime.now(), chunks)
 
         return chunks
 
-    def _download_and_extract(self, url: str) -> str:
+    def _download_and_extract_pages(self, url: str) -> List[Dict[str, object]]:
+        """Download PDF and return list of {page: int, text: str}."""
         if os.path.isabs(url) and os.path.exists(url):
             with open(url, "rb") as f:
                 pdf_bytes = f.read()
@@ -153,9 +221,14 @@ class PaperQA:
             resp.raise_for_status()
             pdf_bytes = resp.content
 
+        pages: List[Dict[str, object]] = []
         with fitz.open(stream=io.BytesIO(pdf_bytes), filetype="pdf") as doc:
-            pages = [page.get_text("text") for page in doc]
-        return "\n".join(pages)
+            for i, page in enumerate(doc):
+                text = page.get_text("text")
+                text = self._clean(text)
+                if text.strip():
+                    pages.append({"page": i + 1, "text": text})
+        return pages
 
     @staticmethod
     def _clean(text: str) -> str:
@@ -165,33 +238,41 @@ class PaperQA:
         return text.strip()
 
     @staticmethod
-    def _chunk_text(text: str) -> List[str]:
-        """Split *text* into overlapping chunks of ~CHUNK_SIZE characters."""
-        chunks: List[str] = []
-        start = 0
-        while start < len(text):
-            end = start + CHUNK_SIZE
-            # try to break at paragraph or sentence boundary
-            if end < len(text):
-                for sep in ["\n\n", "\n", ". ", " "]:
-                    pos = text.rfind(sep, start + CHUNK_SIZE // 2, end + 100)
-                    if pos != -1:
-                        end = pos + len(sep)
-                        break
-            chunk = text[start:end].strip()
-            if chunk:
-                chunks.append(chunk)
-            start = end - CHUNK_OVERLAP
+    def _chunk_pages(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
+        """Split page texts into overlapping chunks, preserving page numbers."""
+        chunks: List[Dict[str, object]] = []
+        for page_info in pages:
+            page_text = str(page_info["text"])
+            page_num = int(page_info["page"])
+            if not page_text.strip():
+                continue
+            start = 0
+            while start < len(page_text):
+                end = start + CHUNK_SIZE
+                if end < len(page_text):
+                    for sep in ["\n\n", "\n", ". ", " "]:
+                        pos = page_text.rfind(sep, start + CHUNK_SIZE // 2, end + 100)
+                        if pos != -1:
+                            end = pos + len(sep)
+                            break
+                chunk = page_text[start:end].strip()
+                if chunk:
+                    chunks.append({"text": chunk, "page": page_num})
+                start = end - CHUNK_OVERLAP
         return chunks
 
     # ── simple keyword retrieval ──────────────────────────────────────
     @staticmethod
-    def _retrieve(question: str, chunks: List[str], top_k: int = TOP_K_CHUNKS) -> List[str]:
+    def _retrieve(
+        question: str,
+        chunks: List[Dict[str, object]],
+        top_k: int = TOP_K_CHUNKS,
+    ) -> List[Dict[str, object]]:
         """Rank chunks by keyword overlap with the question (TF-style)."""
         q_tokens = set(re.findall(r"\w+", question.lower()))
-        scored: List[Tuple[float, int, str]] = []
+        scored: List[Tuple[float, int, Dict[str, object]]] = []
         for idx, chunk in enumerate(chunks):
-            c_tokens = re.findall(r"\w+", chunk.lower())
+            c_tokens = re.findall(r"\w+", str(chunk["text"]).lower())
             if not c_tokens:
                 continue
             overlap = sum(1 for t in c_tokens if t in q_tokens)
@@ -219,9 +300,8 @@ class PaperQA:
 
         messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
 
-        # Include prior turns if provided
         if chat_history:
-            for turn in chat_history[-6:]:  # keep last 6 turns max
+            for turn in chat_history[-6:]:
                 messages.append({"role": turn.get("role", "user"), "content": turn.get("content", "")})
 
         user_content = (
