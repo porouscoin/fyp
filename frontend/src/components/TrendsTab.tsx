@@ -23,17 +23,17 @@ function formatInsightText(text: string) {
 }
 
 function heatmapColor(value: number) {
-  if (value === 0) return { bg: 'rgba(148,163,184,.08)', text: 'var(--text-muted)' };
-  if (value < 10) return { bg: 'rgba(139,92,246,.10)', text: 'var(--text-muted)' };
-  if (value < 20) return { bg: 'rgba(139,92,246,.20)', text: '#c4b5fd' };
-  if (value < 30) return { bg: 'rgba(139,92,246,.30)', text: '#c4b5fd' };
-  if (value < 40) return { bg: 'rgba(139,92,246,.45)', text: '#e2e8f0' };
-  if (value < 50) return { bg: 'rgba(139,92,246,.60)', text: '#fff' };
-  if (value < 60) return { bg: 'rgba(139,92,246,.75)', text: '#fff' };
-  return { bg: 'rgba(124,58,237,.90)', text: '#fff' };
+  if (value === 0) return { bg: 'rgba(148,163,184,.05)', text: 'var(--text-light)' };
+  if (value < 10) return { bg: 'rgba(8,145,178,.08)', text: 'var(--text-muted)' };
+  if (value < 20) return { bg: 'rgba(8,145,178,.15)', text: 'var(--primary)' };
+  if (value < 30) return { bg: 'rgba(8,145,178,.25)', text: 'var(--primary)' };
+  if (value < 40) return { bg: 'rgba(8,145,178,.40)', text: '#fff' };
+  if (value < 50) return { bg: 'rgba(8,145,178,.55)', text: '#fff' };
+  if (value < 60) return { bg: 'rgba(8,145,178,.70)', text: '#fff' };
+  return { bg: 'rgba(8,145,178,.85)', text: '#fff' };
 }
 
-const BAR_COLORS = ['#7c3aed', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe', '#ede9fe', '#f5f3ff'];
+const BAR_COLORS = ['#0891b2', '#0e7490', '#155e75', '#164e63', '#083344', '#0d9488', '#059669'];
 
 /* ─── component ─── */
 export default function TrendsTab() {
@@ -189,7 +189,7 @@ export default function TrendsTab() {
     }
   };
 
-  /* ─── Shared dark-theme chart options ─── */
+  /* ─── Shared light-theme chart options ─── */
   const darkChartOptions = (yLabel: string) => ({
     responsive: true,
     maintainAspectRatio: true,
@@ -199,14 +199,14 @@ export default function TrendsTab() {
         labels: {
           padding: 20,
           usePointStyle: true,
-          color: '#e2e8f0',
+          color: '#64748b',
           font: { size: 11 },
         },
       },
       tooltip: {
         mode: 'index' as const,
         intersect: false,
-        backgroundColor: 'rgba(0,0,0,.85)',
+        backgroundColor: 'rgba(15, 23, 42, .95)',
         titleFont: { size: 14 },
         bodyFont: { size: 13 },
         padding: 12,
@@ -223,15 +223,15 @@ export default function TrendsTab() {
     },
     scales: {
       x: {
-        title: { display: true, text: 'Year', color: '#94a3b8', font: { size: 13, weight: 'bold' as const } },
-        ticks: { color: '#94a3b8' },
+        title: { display: true, text: 'Year', color: '#64748b', font: { size: 13, weight: 'bold' as const } },
+        ticks: { color: '#64748b' },
         grid: { display: false },
       },
       y: {
-        title: { display: true, text: yLabel, color: '#94a3b8', font: { size: 13, weight: 'bold' as const } },
+        title: { display: true, text: yLabel, color: '#64748b', font: { size: 13, weight: 'bold' as const } },
         beginAtZero: true,
-        ticks: { color: '#94a3b8' },
-        grid: { color: 'rgba(148,163,184,.08)' },
+        ticks: { color: '#64748b' },
+        grid: { color: 'rgba(148,163,184,.15)' },
       },
     },
     interaction: { mode: 'nearest' as const, axis: 'x' as const, intersect: false },
@@ -253,7 +253,7 @@ export default function TrendsTab() {
   if (!trendsAvailable) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-        <p style={{ fontSize: '2rem', marginBottom: '1rem' }}>📊</p>
+        <p style={{ fontSize: '2rem', marginBottom: '1rem' }}><span className="material-symbols-outlined" style={{ fontSize: '2rem' }}>bar_chart</span></p>
         <p style={{ color: 'var(--text-muted)' }}>
           {errorMsg || 'Trends data not available. Run prepare_data.py to generate papers_trends.pkl.'}
         </p>
@@ -266,34 +266,40 @@ export default function TrendsTab() {
 
   return (
     <div>
+      {/* Page Header */}
+      <div className="page-header">
+        <h1 className="page-title">Research Trends</h1>
+        <p className="page-subtitle">Explore publication patterns and research momentum across topics</p>
+      </div>
+
       {/* ── Stats Bar ── */}
       {summary && (
         <div className="grid-3" style={{ marginBottom: '1.5rem' }}>
           <div className="stat-card">
-            <div className="stat-label">Domain</div>
             <div className="stat-value">cs.CL</div>
+            <div className="stat-label">Domain</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Research Clusters</div>
             <div className="stat-value">{summary.num_clusters}</div>
+            <div className="stat-label">Research Clusters</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Year Range</div>
             <div className="stat-value">{summary.year_range}</div>
+            <div className="stat-label">Year Range</div>
           </div>
         </div>
       )}
 
       {/* ── Sub-tabs ── */}
-      <div className="sub-tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="sub-tabs">
         <button className={`sub-tab ${subTab === 'trends' ? 'active' : ''}`} onClick={() => setSubTab('trends')}>
-          📈 Publication Trends
+          Trends
         </button>
         <button className={`sub-tab ${subTab === 'momentum' ? 'active' : ''}`} onClick={() => setSubTab('momentum')}>
-          🚀 Topic Momentum
+          Momentum
         </button>
         <button className={`sub-tab ${subTab === 'venues' ? 'active' : ''}`} onClick={() => setSubTab('venues')}>
-          🏛️ Publication Venues
+          Venues
         </button>
       </div>
 
@@ -305,7 +311,7 @@ export default function TrendsTab() {
           {/* Chart */}
           {chartData && (
             <div className="card" style={{ marginBottom: '1.5rem' }}>
-              <h3 className="card-title">📈 Publications per Year by Cluster</h3>
+              <h3 className="card-title">Publications per Year by Cluster</h3>
               <Line
                 data={{
                   labels: chartData.labels || [],
@@ -323,7 +329,7 @@ export default function TrendsTab() {
           {/* Cluster topic overview cards */}
           {summary?.cluster_stats && summary.cluster_stats.length > 0 && (
             <div>
-              <h3 className="card-title" style={{ marginBottom: '1rem' }}>🔍 Cluster Topic Overview</h3>
+              <h3 className="card-title" style={{ marginBottom: '1rem' }}>Cluster Overview</h3>
               <div className="trends-cluster-grid">
                 {summary.cluster_stats.map((cs: any) => (
                   <div
@@ -339,7 +345,7 @@ export default function TrendsTab() {
                       <span className="trends-cluster-label">{cs.label}</span>
                       <span className="trends-cluster-count">{cs.paper_count} papers</span>
                     </div>
-                    <div className="trends-cluster-years">📅 {cs.year_range}</div>
+                    <div className="trends-cluster-years">{cs.year_range}</div>
                   </div>
                 ))}
               </div>
@@ -394,7 +400,7 @@ export default function TrendsTab() {
 
           {momentumError && !momentumLoading && (
             <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-              <p style={{ color: 'var(--error)' }}>⚠️ {momentumError}</p>
+              <p style={{ color: 'var(--error)' }}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle' }}>warning</span> {momentumError}</p>
             </div>
           )}
 
@@ -403,7 +409,7 @@ export default function TrendsTab() {
               {/* Momentum chart */}
               {momentum.chart_data && (
                 <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">🚀 5-Year Topic Forecast (Linear Regression)</h3>
+                  <h3 className="card-title">5-Year Topic Forecast</h3>
                   <Line
                     data={{
                       labels: momentum.chart_data.labels || [],
@@ -445,7 +451,7 @@ export default function TrendsTab() {
               {momentum.insights && momentum.insights.length > 0 && (
                 <div>
                   <h3 className="card-title" style={{ marginBottom: '1rem' }}>
-                    🔥 Momentum Highlights
+                    Momentum Highlights
                   </h3>
                   <div className="momentum-grid">
                     {momentum.insights.map((ins: any, i: number) => {
@@ -513,7 +519,7 @@ export default function TrendsTab() {
           {/* Error */}
           {venuesError && (
             <div className="card" style={{ textAlign: 'center', padding: '2rem', marginBottom: '1rem' }}>
-              <p style={{ color: 'var(--error)' }}>⚠️ {venuesError}</p>
+              <p style={{ color: 'var(--error)' }}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle' }}>warning</span> {venuesError}</p>
             </div>
           )}
 
@@ -521,14 +527,16 @@ export default function TrendsTab() {
           {venueStatus && !venueStatus.available && !extracting && !venuesLoading && (
             <div className="card">
               <div style={{ textAlign: 'center', padding: '2rem' }}>
-                <p style={{ fontSize: '2.5rem', marginBottom: '.75rem' }}>🗄️</p>
+                <div style={{ width: 64, height: 64, margin: '0 auto .75rem', background: 'var(--surface-alt)', borderRadius: 'var(--radius)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <svg width="28" height="28" fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </div>
                 <h3 style={{ marginBottom: '.5rem' }}>Venue Data Not Available</h3>
                 <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', maxWidth: '500px', margin: '0 auto 1.5rem' }}>
                   Publication venue information hasn&apos;t been extracted yet. This process will analyze each paper
-                  to identify its publication venue (journal, conference, etc.).
+                  to identify its publication venue.
                 </p>
                 <button className="btn btn-primary" onClick={startExtraction}>
-                  ⚙️ Extract Venues
+                  Extract Venues
                 </button>
               </div>
             </div>
@@ -591,7 +599,7 @@ export default function TrendsTab() {
               {/* Venue chart */}
               {venueData.chart_data && (
                 <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">📊 Publications per Year by Venue</h3>
+                  <h3 className="card-title">Publications per Year by Venue</h3>
                   <Line
                     data={{
                       labels: venueData.chart_data.labels || [],
@@ -609,7 +617,7 @@ export default function TrendsTab() {
               {/* Top venues list */}
               {topVenues && topVenues.length > 0 && (
                 <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">🏆 Top Publication Venues</h3>
+                  <h3 className="card-title">Top Publication Venues</h3>
                   <div className="venue-top-list">
                     {topVenues.map((v: any, i: number) => (
                       <div key={i} className="venue-list-item">
@@ -624,7 +632,7 @@ export default function TrendsTab() {
 
               {/* ── Venue-Topic Analysis Section ── */}
               <div className="card" style={{ marginBottom: '1.5rem' }}>
-                <h3 className="card-title">🔗 Venue-Topic Specialization</h3>
+                <h3 className="card-title">Venue-Topic Specialization</h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '.9rem', marginBottom: '1.25rem' }}>
                   Discover which publication venues focus on specific research topics
                 </p>
@@ -664,7 +672,7 @@ export default function TrendsTab() {
                       venueTopicAnalysis.heatmap.matrix.length > 0 && (
                         <div style={{ marginTop: '1.5rem' }}>
                           <h4 style={{ marginBottom: '.75rem', display: 'flex', alignItems: 'center', gap: '.5rem' }}>
-                            🗺️ Topic Distribution Heatmap
+                            Topic Distribution Heatmap
                           </h4>
                           <div className="heatmap-scroll">
                             <table className="heatmap-table">
@@ -720,7 +728,7 @@ export default function TrendsTab() {
                               gap: '.5rem',
                             }}
                           >
-                            🏛️ Venue Specializations
+                            Venue Specializations
                           </h4>
                           <div className="venue-cards-grid">
                             {venueTopicAnalysis.venue_topic_data

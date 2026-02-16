@@ -67,16 +67,22 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
 
   return (
     <div>
+      {/* Page Header */}
+      <div className="page-header">
+        <h1 className="page-title">Paper Analysis</h1>
+        <p className="page-subtitle">Search, upload, or enter an ArXiv ID to analyze research papers</p>
+      </div>
+
       {/* Input Mode Tabs */}
-      <div className="sub-tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="sub-tabs">
         <button className={`sub-tab ${mode === 'keywords' ? 'active' : ''}`} onClick={() => setMode('keywords')}>
-          🔍 Keywords
+          Search
         </button>
         <button className={`sub-tab ${mode === 'upload' ? 'active' : ''}`} onClick={() => setMode('upload')}>
-          📤 Upload PDF
+          Upload
         </button>
         <button className={`sub-tab ${mode === 'arxiv' ? 'active' : ''}`} onClick={() => setMode('arxiv')}>
-          🔗 ArXiv URL / ID
+          ArXiv ID
         </button>
       </div>
 
@@ -114,7 +120,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
       {searchResult?.papers && searchResult.papers.length > 0 && !isProcessing && (
         <div className="card">
           <h3 className="card-title">
-            Search Results — {searchResult.total_results} papers found
+            {searchResult.total_results} papers found
           </h3>
           {searchResult.papers.map((paper) => (
             <div key={paper.rank} className="paper-item">
@@ -122,56 +128,45 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
               <div className="paper-meta">
                 {paper.authors.join(', ')} · {paper.published}
               </div>
-              <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', margin: '.5rem 0' }}>
+              <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', margin: '.5rem 0', lineHeight: '1.5' }}>
                 {paper.abstract}
               </p>
-              <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+              <div className="paper-actions">
+                {paper.arxiv_id && (
+                  <button
+                    className="btn-action-analyze"
+                    onClick={() => handleAnalyzePaper(paper.arxiv_id)}
+                    disabled={isProcessing}
+                  >
+                    Analyze
+                  </button>
+                )}
+                {(paper.arxiv_id || paper.pdf_url) && (
+                  <button
+                    className="btn-action-summarize"
+                    onClick={() => setSummarizePaper(paper)}
+                  >
+                    Summarize
+                  </button>
+                )}
+                {(paper.arxiv_id || paper.pdf_url) && (
+                  <button
+                    className="btn-action-qa"
+                    onClick={() => setQaPaper(paper)}
+                  >
+                    Ask
+                  </button>
+                )}
                 {paper.arxiv_id && (
                   <a
                     href={`https://arxiv.org/abs/${paper.arxiv_id}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn btn-secondary"
-                    style={{ fontSize: '.8rem', padding: '.4rem .8rem' }}
+                    style={{ fontSize: '.8rem', padding: '.4rem .75rem' }}
                   >
-                    📄 ArXiv
+                    View on ArXiv ↗
                   </a>
-                )}
-                {paper.pdf_url && (
-                  <a
-                    href={paper.pdf_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-secondary"
-                    style={{ fontSize: '.8rem', padding: '.4rem .8rem' }}
-                  >
-                    📥 PDF
-                  </a>
-                )}
-                {paper.arxiv_id && (
-                  <button
-                    className="btn btn-action-analyze"
-                    onClick={() => handleAnalyzePaper(paper.arxiv_id)}
-                    disabled={isProcessing}
-                  >
-                    🔬 Analyze
-                  </button>
-                )}
-                {(paper.arxiv_id || paper.pdf_url) && (
-                  <button
-                    className="btn btn-action-summarize"
-                    onClick={() => setSummarizePaper(paper)}
-                  >
-                    📝 Summarize
-                  </button>
-                )}
-                {(paper.arxiv_id || paper.pdf_url) && (
-                  <button
-                    className="btn btn-action-qa"
-                    onClick={() => setQaPaper(paper)}
-                  >
-                    💬 Ask
-                  </button>
                 )}
               </div>
             </div>

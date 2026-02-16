@@ -31,18 +31,22 @@ export default function ArxivAnalyze({ disabled, onStart, onComplete }: Props) {
 
   return (
     <div>
-      <h3 className="card-title">🔗 Analyze ArXiv Paper</h3>
-      <div style={{ display: 'flex', gap: '.75rem' }}>
-        <input
-          className="input"
-          placeholder="Enter ArXiv URL or ID (e.g., 2301.00001 or https://arxiv.org/abs/2301.00001)"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
-          disabled={disabled}
-        />
+      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'flex-end' }}>
+        <div style={{ flex: 1 }}>
+          <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '.5rem' }}>
+            ArXiv URL or ID
+          </label>
+          <input
+            className="input"
+            placeholder="e.g., 2301.00001 or https://arxiv.org/abs/2301.00001"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
+            disabled={disabled}
+          />
+        </div>
         <button className="btn btn-primary" onClick={handleAnalyze} disabled={disabled || !url.trim()}>
-          🔬 Analyze
+          Analyze
         </button>
       </div>
     </div>

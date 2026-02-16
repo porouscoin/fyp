@@ -27,9 +27,9 @@ export default function ClusterPanel({ clusterData, clusterTopics, wordclouds, a
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.75rem' }}>
               <span className={`cluster-chip ${cluster.is_assigned ? 'assigned' : ''}`}>
-                {cluster.is_assigned ? '⭐ ' : ''}Cluster {cluster.cluster_id}
+                {cluster.is_assigned && <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1rem' }}>star</span>} Cluster {cluster.cluster_id}
               </span>
-              <span className="similarity-badge">{(cluster.similarity * 100).toFixed(1)}%</span>
+              <span className="similarity-badge">{(cluster.similarity * 100).toFixed(0)}%</span>
             </div>
             <h4 style={{ fontSize: '.95rem', fontWeight: 600, marginBottom: '.5rem' }}>
               {cluster.topic_name}

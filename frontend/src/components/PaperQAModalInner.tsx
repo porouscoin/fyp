@@ -171,7 +171,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
 
   return (
     <div className="qa-split-overlay">
-      <button className="qa-split-close" onClick={onClose}>✕ Close</button>
+      <button className="qa-split-close" onClick={onClose}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>close</span> Close</button>
 
       <div className="qa-split-container">
         {/* ════ LEFT: PDF Viewer ════ */}
@@ -217,7 +217,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                     id={`qa-page-${pageNum}`}
                   >
                     {highlightPages.has(pageNum) && (
-                      <div className="qa-page-source-badge">📌 Source (p.{pageNum})</div>
+                      <div className="qa-page-source-badge"><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '.9rem' }}>push_pin</span> Source (p.{pageNum})</div>
                     )}
                     <Page
                       pageNumber={pageNum}
@@ -236,7 +236,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
         {/* ════ RIGHT: Chat Panel ════ */}
         <div className="qa-chat-panel">
           <div className="qa-chat-header">
-            <h3>💬 Ask Questions</h3>
+            <h3><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.2rem' }}>chat</span> Ask Questions</h3>
           </div>
 
           <div className="qa-chat-area">
@@ -264,7 +264,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
 
                 {msg.sources && msg.sources.length > 0 && (
                   <div className="qa-sources">
-                    <div className="qa-sources-label">📄 Sources</div>
+                    <div className="qa-sources-label"><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '.9rem' }}>description</span> Sources</div>
                     {msg.sources.map((src, j) => (
                       <button
                         key={j}

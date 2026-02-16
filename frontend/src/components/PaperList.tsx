@@ -40,14 +40,14 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
 
   return (
     <div className="card">
-      <h3 className="card-title">📑 Similar Papers ({papers.length})</h3>
+      <h3 className="card-title">Similar Papers ({papers.length})</h3>
 
       {visible.map((paper) => (
         <div key={paper.rank} className="paper-item">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
             <div style={{ flex: 1 }}>
               <div className="paper-title">
-                <span style={{ color: 'var(--text-muted)', marginRight: '.5rem' }}>#{paper.rank}</span>
+                <span style={{ color: 'var(--text-light)', marginRight: '.5rem', fontWeight: 400 }}>#{paper.rank}</span>
                 {paper.title}
               </div>
               <div className="paper-meta">
@@ -55,63 +55,57 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
               </div>
             </div>
             {paper.similarity !== undefined && (
-              <span className="similarity-badge">{(paper.similarity * 100).toFixed(1)}%</span>
+              <span className="similarity-badge">{(paper.similarity * 100).toFixed(0)}%</span>
             )}
           </div>
 
           {/* Abstract */}
           {paper.arxiv_id && (
             <button
-              className="btn btn-secondary"
-              style={{ fontSize: '.8rem', padding: '.3rem .6rem', marginTop: '.5rem' }}
+              className="btn btn-ghost"
+              style={{ fontSize: '.8rem', padding: '.25rem .5rem', marginTop: '.5rem' }}
               onClick={() => loadAbstract(paper.arxiv_id)}
             >
-              {expandedId === paper.arxiv_id ? '▲ Hide Abstract' : '▼ Show Abstract'}
+              {expandedId === paper.arxiv_id ? '▲ Hide abstract' : '▼ Show abstract'}
             </button>
           )}
           {expandedId === paper.arxiv_id && abstracts[paper.arxiv_id] && (
-            <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', marginTop: '.5rem', lineHeight: 1.5 }}>
+            <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', marginTop: '.5rem', lineHeight: 1.6 }}>
               {abstracts[paper.arxiv_id]}
             </p>
           )}
 
           {/* Links + Action Buttons */}
-          <div style={{ display: 'flex', gap: '.5rem', marginTop: '.5rem', flexWrap: 'wrap' }}>
-            {paper.arxiv_id && (
-              <a href={`https://arxiv.org/abs/${paper.arxiv_id}`} target="_blank" rel="noopener noreferrer"
-                className="btn btn-secondary" style={{ fontSize: '.75rem', padding: '.25rem .5rem' }}>
-                ArXiv
-              </a>
-            )}
-            {paper.pdf_url && (
-              <a href={paper.pdf_url} target="_blank" rel="noopener noreferrer"
-                className="btn btn-secondary" style={{ fontSize: '.75rem', padding: '.25rem .5rem' }}>
-                PDF
-              </a>
-            )}
+          <div className="paper-actions">
             {showActions && paper.arxiv_id && onAnalyzePaper && (
               <button
-                className="btn btn-action-analyze"
+                className="btn-action-analyze"
                 onClick={() => onAnalyzePaper(paper.arxiv_id)}
               >
-                🔬 Analyze
+                Analyze
               </button>
             )}
             {showActions && (paper.arxiv_id || paper.pdf_url) && (
               <button
-                className="btn btn-action-summarize"
+                className="btn-action-summarize"
                 onClick={() => setSummarizePaper(paper)}
               >
-                📝 Summarize
+                Summarize
               </button>
             )}
             {showActions && (paper.arxiv_id || paper.pdf_url) && (
               <button
-                className="btn btn-action-qa"
+                className="btn-action-qa"
                 onClick={() => setQaPaper(paper)}
               >
-                💬 Ask
+                Ask
               </button>
+            )}
+            {paper.arxiv_id && (
+              <a href={`https://arxiv.org/abs/${paper.arxiv_id}`} target="_blank" rel="noopener noreferrer"
+                className="btn btn-secondary" style={{ fontSize: '.75rem', padding: '.35rem .6rem' }}>
+                ArXiv ↗
+              </a>
             )}
           </div>
         </div>
