@@ -5,10 +5,99 @@ import json
 import os
 import re
 
-import requests as http_requests
+import numpy as np
 from fastapi import APIRouter, Request, Form
+from pydantic import BaseModel
+from sklearn.metrics.pairwise import cosine_similarity
 
 router = APIRouter(tags=["search"])
+
+
+# ── Semantic (natural-language) search ────────────────────────────────────────
+
+class SemanticSearchRequest(BaseModel):
+    query: str
+    max_results: int = 10
+
+
+@router.post("/semantic-search")
+async def semantic_search(request: Request, body: SemanticSearchRequest):
+    """Encode the user's natural-language query with the same sentence model
+    used for the paper corpus and return the most similar papers by cosine distance."""
+    state = request.app.state.app_state
+
+    if state.df is None or state.embeddings is None:
+        return {"error": "No paper data loaded. Please run prepare_data.py first."}
+
+    query = body.query.strip()
+    if not query:
+        return {"error": "Please provide a search query."}
+
+    max_results = max(1, min(body.max_results, 100))
+
+    try:
+        # Encode query with the same model used for paper embeddings
+        query_embedding = state.sentence_model.encode(
+            [query], convert_to_tensor=False, show_progress_bar=False
+        )
+        if hasattr(query_embedding, "cpu"):
+            query_embedding = query_embedding.cpu().numpy()
+        query_embedding = np.array(query_embedding).reshape(1, -1)
+
+        # Cosine similarity against every paper
+        similarities = cosine_similarity(query_embedding, state.embeddings)[0]
+
+        # Top-N indices (descending similarity)
+        top_indices = np.argsort(similarities)[::-1][:max_results]
+
+        df = state.df
+        papers = []
+        for rank, idx in enumerate(top_indices, 1):
+            row = df.iloc[idx]
+            title = str(row.get("title", "Untitled"))
+            authors = row.get("authors", [])
+            if isinstance(authors, str):
+                authors = [a.strip() for a in authors.split(",")]
+            authors = list(authors)[:3] if len(authors) > 3 else list(authors)
+
+            published = "Unknown"
+            pub_val = row.get("published")
+            if pub_val is not None:
+                try:
+                    published = pub_val.strftime("%Y-%m-%d")
+                except Exception:
+                    published = str(pub_val)
+
+            abstract = str(row.get("cleaned_text", ""))[:300]
+            if len(abstract) == 300:
+                abstract += "..."
+
+            pdf_url = str(row.get("pdf_url", ""))
+            arxiv_id = ""
+            if pdf_url:
+                arxiv_id = re.sub(r"v\d+$", "", pdf_url.split("/")[-1])
+
+            papers.append({
+                "rank": rank,
+                "title": title,
+                "authors": authors,
+                "published": published,
+                "abstract": abstract,
+                "pdf_url": pdf_url,
+                "arxiv_id": arxiv_id,
+                "arxiv_url": f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else "",
+                "similarity": round(float(similarities[idx]), 4),
+            })
+
+        return {
+            "success": True,
+            "papers": papers,
+            "total_results": len(papers),
+            "query": query,
+            "search_info": f"Found {len(papers)} papers most relevant to your query",
+        }
+    except Exception as exc:
+        return {"error": f"Semantic search failed: {str(exc)}"}
 
 
 @router.post("/search-keywords")

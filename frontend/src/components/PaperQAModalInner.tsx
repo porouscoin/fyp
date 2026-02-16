@@ -178,7 +178,9 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
      */
     const jaccard = (a: Set<string>, b: Set<string>): number => {
       let intersection = 0;
-      for (const s of a) if (b.has(s)) intersection++;
+      a.forEach((shingle) => {
+        if (b.has(shingle)) intersection++;
+      });
       const union = a.size + b.size - intersection;
       return union === 0 ? 0 : intersection / union;
     };
