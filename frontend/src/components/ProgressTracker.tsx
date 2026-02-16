@@ -40,7 +40,7 @@ export default function ProgressTracker({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="card" style={{ marginBottom: '1.5rem' }}>
-      <h3 className="card-title">⏳ Analysis Progress</h3>
+      <h3 className="card-title">Analysis Progress</h3>
       <div className="progress-bar" style={{ marginBottom: '1rem' }}>
         <div className="progress-fill" style={{ width: `${pct}%` }} />
       </div>
@@ -53,11 +53,11 @@ export default function ProgressTracker({ sessionId }: { sessionId: string }) {
           return (
             <div key={step.key} style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
               {done ? (
-                <span style={{ color: 'var(--success)' }}>✅</span>
+                <span className="material-symbols-outlined" style={{ color: 'var(--success)', fontSize: '1rem' }}>check</span>
               ) : active ? (
-                <span className="spinner" style={{ width: 16, height: 16 }} />
+                <span className="spinner" style={{ width: 14, height: 14 }} />
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>⬜</span>
+                <span style={{ color: 'var(--border)', fontSize: '.9rem' }}>○</span>
               )}
               <span style={{ fontSize: '.85rem', color: done ? 'var(--success)' : active ? 'var(--text)' : 'var(--text-muted)' }}>
                 {step.label}

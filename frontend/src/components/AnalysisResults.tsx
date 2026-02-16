@@ -41,14 +41,14 @@ export default function AnalysisResults({
   return (
     <div>
       {/* Back button */}
-      <button className="btn btn-secondary" onClick={onBack} style={{ marginBottom: '1rem' }}>
-        ← New Analysis
+      <button className="btn btn-secondary" onClick={onBack} style={{ marginBottom: '1.5rem' }}>
+        ← Back to Search
       </button>
 
       {/* Paper Info */}
-      <div className="card" style={{ marginBottom: '1rem' }}>
-        <h2 style={{ fontSize: '1.3rem', fontWeight: 700, marginBottom: '.5rem' }}>{result.paper_title}</h2>
-        <div className="paper-meta" style={{ marginBottom: '.75rem' }}>
+      <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '.5rem', lineHeight: 1.3 }}>{result.paper_title}</h2>
+        <div className="paper-meta" style={{ marginBottom: '1rem' }}>
           {result.authors.join(', ')} · {result.published}
           {result.arxiv_id && (
             <>
@@ -59,58 +59,50 @@ export default function AnalysisResults({
             </>
           )}
         </div>
-        <div style={{ display: 'flex', gap: '.75rem', flexWrap: 'wrap', marginBottom: '.75rem' }}>
+        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
           <span className="cluster-chip assigned">
-            Cluster {result.assigned_cluster} — {result.cluster_topics[String(result.assigned_cluster)] || 'Unknown'}
+            {result.cluster_topics[String(result.assigned_cluster)] || `Cluster ${result.assigned_cluster}`}
           </span>
           <span className="similarity-badge">
-            Similarity: {(result.cluster_similarity * 100).toFixed(1)}%
+            {(result.cluster_similarity * 100).toFixed(0)}% match
           </span>
           <span className="cluster-chip">
-            {result.total_clusters} clusters · {result.top_similar_papers.length} similar papers
+            {result.top_similar_papers.length} similar papers
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-          {result.arxiv_id && onAnalyzePaper && (
-            <button
-              className="btn btn-action-analyze"
-              onClick={() => onAnalyzePaper(result.arxiv_id!)}
-            >
-              🔬 Re-Analyze
-            </button>
-          )}
+        <div className="paper-actions">
           {(result.arxiv_id || result.pdf_url) && (
             <button
-              className="btn btn-action-summarize"
+              className="btn-action-summarize"
               onClick={() => setShowMainSummary(true)}
             >
-              📝 Summarize Paper
+              Summarize
             </button>
           )}
           {(result.arxiv_id || result.pdf_url) && (
             <button
-              className="btn btn-action-qa"
+              className="btn-action-qa"
               onClick={() => setShowMainQA(true)}
             >
-              💬 Ask Questions
+              Ask Questions
             </button>
           )}
         </div>
       </div>
 
       {/* Section Tabs */}
-      <div className="sub-tabs" style={{ marginBottom: '1rem' }}>
+      <div className="sub-tabs">
         <button className={`sub-tab ${activeSection === 'papers' ? 'active' : ''}`} onClick={() => setActiveSection('papers')}>
-          📑 Similar Papers
+          Similar Papers
         </button>
         <button className={`sub-tab ${activeSection === 'clusters' ? 'active' : ''}`} onClick={() => { setActiveSection('clusters'); loadMore(); }}>
-          🔮 Clusters & Wordclouds
+          Clusters
         </button>
         <button className={`sub-tab ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => setActiveSection('graph')}>
-          🕸️ Network Graph
+          Network
         </button>
         <button className={`sub-tab ${activeSection === 'summary' ? 'active' : ''}`} onClick={() => setActiveSection('summary')}>
-          📝 Summary
+          Summary
         </button>
       </div>
 

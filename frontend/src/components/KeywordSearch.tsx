@@ -33,30 +33,38 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
 
   return (
     <div>
-      <h3 className="card-title">🔍 Search by Keywords</h3>
-      <div style={{ display: 'flex', gap: '.75rem', marginBottom: '1rem' }}>
-        <input
-          className="input"
-          placeholder="Enter keywords (e.g., transformer attention mechanism)"
-          value={keywords}
-          onChange={(e) => setKeywords(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-          disabled={disabled}
-        />
-        <input
-          className="input"
-          type="number"
-          min={1}
-          max={100}
-          value={maxResults}
-          onChange={(e) => setMaxResults(Number(e.target.value))}
-          style={{ width: '100px' }}
-          disabled={disabled}
-        />
+      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'flex-end' }}>
+        <div style={{ flex: 1 }}>
+          <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '.5rem' }}>
+            Search keywords
+          </label>
+          <input
+            className="input"
+            placeholder="e.g., transformer attention mechanism"
+            value={keywords}
+            onChange={(e) => setKeywords(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+            disabled={disabled}
+          />
+        </div>
+        <div style={{ width: '100px' }}>
+          <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '.5rem' }}>
+            Results
+          </label>
+          <input
+            className="input"
+            type="number"
+            min={1}
+            max={100}
+            value={maxResults}
+            onChange={(e) => setMaxResults(Number(e.target.value))}
+            disabled={disabled}
+          />
+        </div>
+        <button className="btn btn-primary" onClick={handleSearch} disabled={disabled || loading || !keywords.trim()}>
+          {loading ? <span className="spinner" /> : 'Search'}
+        </button>
       </div>
-      <button className="btn btn-primary" onClick={handleSearch} disabled={disabled || loading || !keywords.trim()}>
-        {loading ? <span className="spinner" /> : '🔍'} Search
-      </button>
     </div>
   );
 }

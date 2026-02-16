@@ -17,26 +17,41 @@ export default function HomePage() {
       .catch(() => setStatus({ status: 'error', message: 'Backend unreachable' }));
   }, []);
 
+  const statusDot = !status ? 'loading' : status.status === 'ready' ? 'ready' : status.status === 'error' ? 'error' : 'loading';
+  const statusText = !status 
+    ? 'Connecting...' 
+    : status.status === 'ready' 
+      ? `${status.papers_loaded?.toLocaleString()} papers` 
+      : 'Offline';
+
   return (
     <>
-      <header className="header">
-        <h1>🔬 resembl</h1>
-        <p>Research Paper Similarity Analysis</p>
-      </header>
+      {/* Top Navigation Bar */}
+      <nav className="top-navbar">
+        <div className="navbar-brand">
+          <div className="navbar-logo">🔬</div>
+          <span className="navbar-title">resembl</span>
+        </div>
+        
+        <div className="navbar-links">
+          <button
+            className={`navbar-link ${activeTab === 'analysis' ? 'active' : ''}`}
+            onClick={() => setActiveTab('analysis')}
+          >
+            Paper Analysis
+          </button>
+          <button
+            className={`navbar-link ${activeTab === 'trends' ? 'active' : ''}`}
+            onClick={() => setActiveTab('trends')}
+          >
+            Research Trends
+          </button>
+        </div>
 
-      <nav className="nav-tabs">
-        <button
-          className={`nav-tab ${activeTab === 'analysis' ? 'active' : ''}`}
-          onClick={() => setActiveTab('analysis')}
-        >
-          📄 Paper Analysis
-        </button>
-        <button
-          className={`nav-tab ${activeTab === 'trends' ? 'active' : ''}`}
-          onClick={() => setActiveTab('trends')}
-        >
-          📈 Research Trends
-        </button>
+        <div className="navbar-status">
+          <span className={`status-dot ${statusDot}`} />
+          <span>{statusText}</span>
+        </div>
       </nav>
 
       <StatusBar status={status} />

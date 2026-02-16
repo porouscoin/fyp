@@ -81,7 +81,7 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
       <div className="modal-content" style={{ maxWidth: '800px', maxHeight: '85vh' }}>
         <button className="modal-close" onClick={onClose}>×</button>
         <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '.25rem', paddingRight: '2rem' }}>
-          📝 Section Summaries
+          <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.2rem' }}>description</span> Section Summaries
         </h3>
         <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
           {title}
@@ -93,7 +93,7 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
               Generate AI-powered section summaries for this paper
             </p>
             <button className="btn btn-primary" onClick={handleSummarize}>
-              🤖 Generate Summaries
+              <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>auto_awesome</span> Generate Summaries
             </button>
           </div>
         )}
@@ -132,7 +132,7 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
 
         {sections.length > 0 && !loading && (
           <button className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={handleSummarize}>
-            🔄 Regenerate
+            <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>refresh</span> Regenerate
           </button>
         )}
       </div>

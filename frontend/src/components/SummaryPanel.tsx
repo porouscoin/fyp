@@ -66,7 +66,7 @@ export default function SummaryPanel({
 
   return (
     <div className="card">
-      <h3 className="card-title">📝 Section Summaries</h3>
+      <h3 className="card-title">Section Summaries</h3>
 
       {sections.length === 0 && !loading && !error && (
         <div style={{ textAlign: 'center', padding: '2rem 0' }}>
@@ -74,7 +74,7 @@ export default function SummaryPanel({
             Generate AI-powered section summaries for this paper
           </p>
           <button className="btn btn-primary" onClick={handleSummarize}>
-            🤖 Generate Summaries
+            Generate Summaries
           </button>
         </div>
       )}
@@ -111,7 +111,7 @@ export default function SummaryPanel({
 
       {sections.length > 0 && !loading && (
         <button className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={handleSummarize}>
-          🔄 Regenerate
+          <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>refresh</span> Regenerate
         </button>
       )}
     </div>
