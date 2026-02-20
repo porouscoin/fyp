@@ -403,7 +403,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "2. What is the proposed approach/method?\n"
             "3. What is the significance of this work?\n\n"
             "IGNORE: Specific BLEU scores, training times, or dataset results\n\n"
-            "FORMAT: Respond as a single cohesive paragraph. Do NOT use bullet points or numbered lists.\n\n"
+            "FORMAT: Respond as 2-3 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Abstract:\n{content}"
         )
     elif "introduction" in lower_title:
@@ -419,7 +419,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "3. What are this paper's main contributions?\n"
             "4. How does it differ from existing work?\n\n"
             "IGNORE: Specific numbers, BLEU scores, or experimental outcomes\n\n"
-            "FORMAT: Provide the answer as paragraph-style sentences without bullet points or numbering.\n\n"
+            "FORMAT: Respond as 3-4 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Introduction:\n{content}"
         )
     elif "background" in lower_title or "related work" in lower_title:
@@ -435,7 +435,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "3. What limitations or gaps remain in existing work?\n"
             "4. How does this paper position itself relative to prior methods?\n\n"
             "IGNORE: Performance numbers, dataset results, implementation details, formulas\n\n"
-            "FORMAT: Write the response as plain paragraphs—no bullet points or numbered lists.\n\n"
+            "FORMAT: Respond as 3-4 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Background / Related Work:\n{content}"
         )
     elif "method" in lower_title:
@@ -451,7 +451,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "3. What makes this approach technically innovative?\n"
             "4. How does the method differ architecturally from existing approaches?\n\n"
             "STRICTLY IGNORE: Any mention of BLEU scores, performance comparisons, training time, experimental results, or dataset outcomes\n\n"
-            "FORMAT: Present the summary as full sentences in one concise paragraph. Avoid bullet/numbered lists.\n\n"
+            "FORMAT: Respond as 3-4 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Method:\n{content}"
         )
     elif "experiment" in lower_title or "result" in lower_title:
@@ -468,7 +468,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "4. What practical benefits were demonstrated (speed, efficiency, etc.)?\n\n"
             "FOCUS ON: Numbers, scores, dataset names, comparisons, performance gains\n"
             "IGNORE: Technical details, formulas, implementation specifics\n\n"
-            "FORMAT: Use sentences within a paragraph. Do not provide bullet points or numbered lists.\n\n"
+            "FORMAT: Respond as 3-4 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Results:\n{content}"
         )
     elif "discussion" in lower_title or "conclusion" in lower_title:
@@ -481,13 +481,13 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "1. What are the main findings and their implications?\n"
             "2. What are the acknowledged limitations?\n"
             "3. What future research directions are suggested?\n\n"
-            "FORMAT: Provide the answer as a paragraph with sentences only—no bullet points or numbering.\n\n"
+            "FORMAT: Respond as 2-3 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Conclusion/Discussion:\n{content}"
         )
     else:
         system = "You summarize scientific text concisely."
         user = (
-            "Summarize this section in 2-3 sentences. Respond with prose paragraphs only; do not use bullet points, numbering, or lists.\n\n"
+            "Summarize this section in 2-3 concise bullet points, each starting with '- '. No paragraph text.\n\n"
             f"Section:\n{content}"
         )
 
@@ -877,7 +877,7 @@ class Summarizer:
                     f"Section title: {title}\n\n"
                     "Here are partial summaries of different parts of this section:\n\n"
                     f"{combined}\n\n"
-                    "Write a single, precise 4-6 sentence summary that best represents the entire section."
+                    "Write a precise 4-6 bullet point summary that best represents the entire section. Each bullet should start with '- '."
                 ),
             },
         ]

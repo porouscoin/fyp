@@ -121,12 +121,22 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
           </div>
         )}
 
-        {sections.map((section, i) => (
-          <div key={i} className="section-card" style={{ animation: 'fadeSlideIn .4s ease' }}>
-            <div className="section-title">{section.title}</div>
-            <p style={{ fontSize: '.9rem', lineHeight: 1.6 }}>{section.summary}</p>
-          </div>
-        ))}
+        {sections.map((section, i) => {
+          const bullets = section.summary
+            .split('\n')
+            .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+            .filter(Boolean);
+          return (
+            <div key={i} className="section-card" style={{ animation: 'fadeSlideIn .4s ease' }}>
+              <div className="section-title">{section.title}</div>
+              <ul style={{ fontSize: '.9rem', lineHeight: 1.6, paddingLeft: '1.25rem', margin: 0, listStyleType: 'disc' }}>
+                {bullets.map((b, j) => (
+                  <li key={j} style={{ marginBottom: '.35rem' }}>{b}</li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
 
         <div ref={bottomRef} />
 
