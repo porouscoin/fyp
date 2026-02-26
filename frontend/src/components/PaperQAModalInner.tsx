@@ -4,10 +4,10 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
+import { motion, AnimatePresence } from 'framer-motion';
 import { apiJsonPost } from '@/lib/api';
 import type { QAMessage, QAResult, QASource } from '@/lib/types';
 
-// Configure pdf.js worker (v3 uses .js, not .mjs)
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.js`;
 
 interface Props {
@@ -23,7 +23,6 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // PDF state
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pdfError, setPdfError] = useState('');
@@ -34,7 +33,6 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   const inputRef = useRef<HTMLInputElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
-  // Build PDF URL through the backend proxy to avoid CORS
   const pdfProxyUrl = useMemo(() => {
     const params = new URLSearchParams();
     if (arxivId) params.set('arxiv_id', arxivId);
@@ -51,53 +49,32 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
     inputRef.current?.focus();
   }, []);
 
-  // Scroll PDF to a specific page
   const scrollToPage = useCallback((page: number) => {
     setCurrentPage(page);
     const el = pageRefs.current.get(page);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  // Highlight text in the PDF text layer for a given page
   const highlightTextInPage = useCallback((pageNum: number, sources: QASource[]) => {
     setTimeout(() => {
       const pageEl = pageRefs.current.get(pageNum);
       if (!pageEl) return;
-
-      // Clear previous highlights
       pageEl.querySelectorAll('.qa-text-highlight').forEach((el) => {
         const parent = el.parentNode;
-        if (parent) {
-          parent.replaceChild(document.createTextNode(el.textContent || ''), el);
-          parent.normalize();
-        }
+        if (parent) { parent.replaceChild(document.createTextNode(el.textContent || ''), el); parent.normalize(); }
       });
-
       const textLayer = pageEl.querySelector('.react-pdf__Page__textContent');
       if (!textLayer) return;
-
       const spans = textLayer.querySelectorAll('span');
       const pageSources = sources.filter((s) => s.page === pageNum);
-
       for (const source of pageSources) {
         const words = source.text.split(/\s+/).filter((w) => w.length > 2);
         const phrases: string[] = [];
-        for (let i = 0; i < words.length - 4; i += 8) {
-          phrases.push(words.slice(i, i + 5).join(' ').toLowerCase());
-        }
-
+        for (let i = 0; i < words.length - 4; i += 8) phrases.push(words.slice(i, i + 5).join(' ').toLowerCase());
         spans.forEach((span) => {
           const spanText = (span.textContent || '').toLowerCase();
           if (spanText.length < 3) return;
-
-          for (const phrase of phrases) {
-            if (spanText.includes(phrase.slice(0, 20))) {
-              span.classList.add('qa-text-highlight');
-              break;
-            }
-          }
+          for (const phrase of phrases) { if (spanText.includes(phrase.slice(0, 20))) { span.classList.add('qa-text-highlight'); break; } }
         });
       }
     }, 300);
@@ -106,102 +83,107 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   const handleAsk = useCallback(async () => {
     const question = input.trim();
     if (!question || loading) return;
-
     const userMsg: QAMessage = { role: 'user', content: question };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setLoading(true);
     setError('');
-
     try {
       const res = await apiJsonPost<QAResult>('/paper-qa', {
-        question,
-        arxiv_id: arxivId,
-        pdf_url: pdfUrl,
-        title,
+        question, arxiv_id: arxivId, pdf_url: pdfUrl, title,
         chat_history: messages.map((m) => ({ role: m.role, content: m.content })),
       });
-
       if (res.success) {
         const sources = res.sources || [];
         const assistantMsg: QAMessage = { role: 'assistant', content: res.answer, sources };
         setMessages((prev) => [...prev, assistantMsg]);
-
         const pages = new Set(sources.map((s) => s.page));
         setHighlightPages(pages);
         setActiveSources(sources);
-
         if (sources.length > 0) {
           const firstPage = Math.min(...sources.map((s) => s.page));
           scrollToPage(firstPage);
           sources.forEach((s) => highlightTextInPage(s.page, sources));
         }
-      } else {
-        setError(res.answer || 'Failed to get answer.');
-      }
-    } catch {
-      setError('Connection error. Please try again.');
-    } finally {
-      setLoading(false);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+      } else { setError(res.answer || 'Failed to get answer.'); }
+    } catch { setError('Connection error. Please try again.'); }
+    finally { setLoading(false); setTimeout(() => inputRef.current?.focus(), 50); }
   }, [input, loading, arxivId, pdfUrl, title, messages, scrollToPage, highlightTextInPage]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleAsk();
-    }
-  };
-
-  const onDocumentLoadSuccess = ({ numPages: n }: { numPages: number }) => {
-    setNumPages(n);
-    setPdfError('');
-  };
-
-  const onDocumentLoadError = () => {
-    setPdfError('Failed to load PDF. The paper may not be available for viewing.');
-  };
-
+  const handleKeyDown = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAsk(); } };
+  const onDocumentLoadSuccess = ({ numPages: n }: { numPages: number }) => { setNumPages(n); setPdfError(''); };
+  const onDocumentLoadError = () => { setPdfError('Failed to load PDF. The paper may not be available for viewing.'); };
   const onPageTextLoadSuccess = useCallback((pageNum: number) => {
-    if (activeSources.length > 0) {
-      highlightTextInPage(pageNum, activeSources);
-    }
+    if (activeSources.length > 0) highlightTextInPage(pageNum, activeSources);
   }, [activeSources, highlightTextInPage]);
 
+  const suggestions = [
+    { label: 'Main contribution?', q: 'What is the main contribution of this paper?' },
+    { label: 'Methods used?', q: 'What methods are used?' },
+    { label: 'Key results?', q: 'What are the key results?' },
+    { label: 'Limitations?', q: 'What are the limitations of this work?' },
+  ];
+
   return (
-    <div className="qa-split-overlay">
-      <button className="qa-split-close" onClick={onClose}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>close</span> Close</button>
+    <motion.div
+      className="qa-split-overlay"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      {/* Top Bar */}
+      <div className="qa-topbar">
+        <div className="qa-topbar-left">
+          <div className="qa-topbar-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+            </svg>
+          </div>
+          <div className="qa-topbar-info">
+            <span className="qa-topbar-label">Paper Q&A</span>
+            <span className="qa-topbar-title">{title}</span>
+          </div>
+        </div>
+        <button className="qa-topbar-close" onClick={onClose}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+          <span>Close</span>
+        </button>
+      </div>
 
       <div className="qa-split-container">
         {/* ════ LEFT: PDF Viewer ════ */}
         <div className="qa-pdf-panel">
           <div className="qa-pdf-toolbar">
-            <span className="qa-pdf-title">{title}</span>
             <div className="qa-pdf-nav">
-              <button
-                className="qa-pdf-nav-btn"
-                disabled={currentPage <= 1}
-                onClick={() => scrollToPage(Math.max(1, currentPage - 1))}
-              >
-                ‹
+              <button className="qa-pdf-nav-btn" disabled={currentPage <= 1} onClick={() => scrollToPage(Math.max(1, currentPage - 1))} aria-label="Previous page">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               </button>
               <span className="qa-pdf-page-info">
-                {currentPage} / {numPages || '—'}
+                Page <strong>{currentPage}</strong> of {numPages || '—'}
               </span>
-              <button
-                className="qa-pdf-nav-btn"
-                disabled={currentPage >= numPages}
-                onClick={() => scrollToPage(Math.min(numPages, currentPage + 1))}
-              >
-                ›
+              <button className="qa-pdf-nav-btn" disabled={currentPage >= numPages} onClick={() => scrollToPage(Math.min(numPages, currentPage + 1))} aria-label="Next page">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
               </button>
             </div>
+            {highlightPages.size > 0 && (
+              <div className="qa-pdf-source-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                {highlightPages.size} source page{highlightPages.size > 1 ? 's' : ''} highlighted
+              </div>
+            )}
           </div>
 
           <div className="qa-pdf-scroll">
             {pdfError ? (
-              <div className="qa-pdf-error">{pdfError}</div>
+              <div className="qa-pdf-error">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+                </svg>
+                <p>{pdfError}</p>
+              </div>
             ) : (
               <Document
                 file={pdfProxyUrl}
@@ -217,7 +199,10 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                     id={`qa-page-${pageNum}`}
                   >
                     {highlightPages.has(pageNum) && (
-                      <div className="qa-page-source-badge"><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '.9rem' }}>push_pin</span> Source (p.{pageNum})</div>
+                      <div className="qa-page-source-badge">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                        Source &middot; Page {pageNum}
+                      </div>
                     )}
                     <Page
                       pageNumber={pageNum}
@@ -236,93 +221,144 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
         {/* ════ RIGHT: Chat Panel ════ */}
         <div className="qa-chat-panel">
           <div className="qa-chat-header">
-            <h3><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.2rem' }}>chat</span> Ask Questions</h3>
+            <div className="qa-chat-header-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </div>
+            <div>
+              <h3 className="qa-chat-header-title">Ask Questions</h3>
+              <p className="qa-chat-header-sub">AI-powered Q&A with source citations</p>
+            </div>
           </div>
 
           <div className="qa-chat-area">
             {messages.length === 0 && !loading && (
               <div className="qa-empty">
-                <p>Ask anything about this paper.</p>
+                <div className="qa-empty-icon">
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                  </svg>
+                </div>
+                <p className="qa-empty-title">Ask anything about this paper</p>
+                <p className="qa-empty-subtitle">Get AI answers grounded in the paper content</p>
                 <div className="qa-suggestions">
-                  <button className="qa-suggestion-chip" onClick={() => setInput('What is the main contribution of this paper?')}>
-                    Main contribution?
-                  </button>
-                  <button className="qa-suggestion-chip" onClick={() => setInput('What methods are used?')}>
-                    Methods used?
-                  </button>
-                  <button className="qa-suggestion-chip" onClick={() => setInput('What are the key results?')}>
-                    Key results?
-                  </button>
+                  {suggestions.map((s, i) => (
+                    <button key={i} className="qa-suggestion-chip" onClick={() => setInput(s.q)}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                      {s.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
 
-            {messages.map((msg, i) => (
-              <div key={i} className={`qa-message qa-message-${msg.role}`}>
-                <div className="qa-message-label">{msg.role === 'user' ? 'You' : 'AI'}</div>
-                <div className="qa-message-content">{msg.content}</div>
-
-                {msg.sources && msg.sources.length > 0 && (
-                  <div className="qa-sources">
-                    <div className="qa-sources-label"><span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '.9rem' }}>description</span> Sources</div>
-                    {msg.sources.map((src, j) => (
-                      <button
-                        key={j}
-                        className="qa-source-chip"
-                        onClick={() => {
-                          setHighlightPages(new Set(msg.sources!.map((s) => s.page)));
-                          setActiveSources(msg.sources!);
-                          scrollToPage(src.page);
-                          highlightTextInPage(src.page, msg.sources!);
-                        }}
-                      >
-                        <span className="qa-source-page">p.{src.page}</span>
-                        <span className="qa-source-snippet">{src.snippet}</span>
-                      </button>
-                    ))}
+            <AnimatePresence>
+              {messages.map((msg, i) => (
+                <motion.div
+                  key={i}
+                  className={`qa-message qa-message-${msg.role}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <div className="qa-message-avatar">
+                    {msg.role === 'user' ? (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    ) : (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+                  <div className="qa-message-body">
+                    <div className="qa-message-label">{msg.role === 'user' ? 'You' : 'AI Assistant'}</div>
+                    <div className="qa-message-content">{msg.content}</div>
+
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="qa-sources">
+                        <div className="qa-sources-label">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                          Sources ({msg.sources.length})
+                        </div>
+                        {msg.sources.map((src, j) => (
+                          <button
+                            key={j}
+                            className="qa-source-chip"
+                            onClick={() => {
+                              setHighlightPages(new Set(msg.sources!.map((s) => s.page)));
+                              setActiveSources(msg.sources!);
+                              scrollToPage(src.page);
+                              highlightTextInPage(src.page, msg.sources!);
+                            }}
+                          >
+                            <span className="qa-source-page">p.{src.page}</span>
+                            <span className="qa-source-snippet">{src.snippet}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
 
             {loading && (
-              <div className="qa-message qa-message-assistant">
-                <div className="qa-message-label">AI</div>
-                <div className="qa-message-content">
-                  <span className="qa-typing">
-                    <span className="qa-dot" />
-                    <span className="qa-dot" />
-                    <span className="qa-dot" />
-                  </span>
+              <motion.div
+                className="qa-message qa-message-assistant"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <div className="qa-message-avatar">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </div>
-              </div>
+                <div className="qa-message-body">
+                  <div className="qa-message-label">AI Assistant</div>
+                  <div className="qa-message-content">
+                    <span className="qa-typing"><span className="qa-dot" /><span className="qa-dot" /><span className="qa-dot" /></span>
+                  </div>
+                </div>
+              </motion.div>
             )}
 
-            {error && <div className="qa-error">{error}</div>}
+            {error && (
+              <div className="qa-error">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                {error}
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
 
           <div className="qa-input-area">
-            <input
-              ref={inputRef}
-              className="qa-input"
-              type="text"
-              placeholder="Ask a question about this paper..."
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={loading}
-            />
-            <button
-              className="btn btn-primary qa-send-btn"
-              onClick={handleAsk}
-              disabled={!input.trim() || loading}
-            >
-              {loading ? '...' : '→'}
-            </button>
+            <div className="qa-input-wrapper">
+              <input
+                ref={inputRef}
+                className="qa-input"
+                type="text"
+                placeholder="Ask a question about this paper..."
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={loading}
+              />
+              <button
+                className="qa-send-btn"
+                onClick={handleAsk}
+                disabled={!input.trim() || loading}
+                aria-label="Send question"
+              >
+                {loading ? (
+                  <span className="spinner" style={{ width: 16, height: 16 }} />
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                  </svg>
+                )}
+              </button>
+            </div>
+            <p className="qa-input-hint">Press Enter to send</p>
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
