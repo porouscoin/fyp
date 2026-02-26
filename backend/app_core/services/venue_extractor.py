@@ -9,6 +9,9 @@ from typing import Dict, List, Optional, Any
 import pandas as pd
 import requests
 
+from app_core.database import get_db_session
+from app_core.models import PaperVenue
+
 try:
     import PyPDF2
 except ImportError:
@@ -36,8 +39,6 @@ DOI_PUBLISHERS = {
 
 class VenueExtractor:
     """Service for extracting publication venues from papers."""
-
-    VENUES_CACHE_FILE = "papers_venues.pkl"
 
     def __init__(self):
         self._venues_df: Optional[pd.DataFrame] = None
@@ -149,21 +150,31 @@ class VenueExtractor:
         return final_venue
 
     def venues_exist(self) -> bool:
-        """Check if venues cache exists."""
-        return os.path.exists(self.VENUES_CACHE_FILE)
+        """Check if venues data exists in the database."""
+        db = get_db_session()
+        try:
+            return db.query(PaperVenue).first() is not None
+        except Exception:
+            return False
+        finally:
+            db.close()
 
     def load_venues(self) -> Optional[pd.DataFrame]:
-        """Load venues from cache."""
-        if not self.venues_exist():
-            return None
-        
+        """Load venues from database cache."""
+        db = get_db_session()
         try:
-            self._venues_df = pd.read_pickle(self.VENUES_CACHE_FILE)
-            print(f"✅ Loaded {len(self._venues_df)} venue records from cache")
+            rows = db.query(PaperVenue).all()
+            if not rows:
+                return None
+            data = [{"id": r.paper_id, "year": r.year, "venue": r.venue} for r in rows]
+            self._venues_df = pd.DataFrame(data)
+            print(f"✅ Loaded {len(self._venues_df)} venue records from database")
             return self._venues_df
         except Exception as e:
-            print(f"❌ Error loading venues cache: {e}")
+            print(f"❌ Error loading venues from database: {e}")
             return None
+        finally:
+            db.close()
 
     def extract_venues(self, df: pd.DataFrame, progress_callback=None) -> pd.DataFrame:
         """Extract venues for all papers in dataframe."""
@@ -194,9 +205,24 @@ class VenueExtractor:
         venues_df = df[["id", "year"]].copy() if "id" in df.columns else df[["year"]].copy()
         venues_df["venue"] = venues
         
-        # Save to cache
-        venues_df.to_pickle(self.VENUES_CACHE_FILE)
-        print(f"✅ Venue extraction complete! Saved to {self.VENUES_CACHE_FILE}")
+        # Save to database
+        db = get_db_session()
+        try:
+            for _, row in venues_df.iterrows():
+                pv = PaperVenue(
+                    paper_id=int(row["id"]) if "id" in row and pd.notna(row.get("id")) else None,
+                    year=int(row["year"]) if pd.notna(row.get("year")) else None,
+                    venue=str(row.get("venue", "Unknown")),
+                )
+                db.add(pv)
+            db.commit()
+            print(f"✅ Venue extraction complete! Saved {len(venues_df)} records to database")
+        except Exception as e:
+            db.rollback()
+            print(f"⚠️ Error saving venues to database: {e}")
+        finally:
+            db.close()
+
         print(venues_df["venue"].value_counts().head(10))
 
         self._venues_df = venues_df

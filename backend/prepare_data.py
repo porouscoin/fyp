@@ -22,6 +22,12 @@ from sklearn.manifold import TSNE
 import matplotlib.pyplot as plt
 from wordcloud import WordCloud
 
+from dotenv import load_dotenv
+load_dotenv()
+
+from app_core.database import init_db, get_db_session
+from app_core.models import Paper
+
 # Download required NLTK data
 nltk.download("stopwords", quiet=True)
 nltk.download("punkt", quiet=True)
@@ -256,13 +262,49 @@ def prepare_data():
     embeddings = np.vstack(paper_embeddings)
     print(f"✅ Created {len(embeddings)} enhanced paper embeddings.")
 
-    # Step 5: Save
+    # Step 5: Save to PostgreSQL
+    print("\n🔄 Saving to PostgreSQL database...")
+    init_db()
+    db = get_db_session()
+    try:
+        for i, meta in enumerate(metadata):
+            arxiv_id = None
+            pdf_url = meta.get("pdf_url")
+            if pdf_url and isinstance(pdf_url, str) and "arxiv.org" in pdf_url:
+                arxiv_id = pdf_url.split("/")[-1].replace(".pdf", "")
+                arxiv_id = re.sub(r"v\d+$", "", arxiv_id)
+
+            # Skip if already in DB
+            if arxiv_id:
+                existing = db.query(Paper).filter_by(arxiv_id=arxiv_id, source="main").first()
+                if existing:
+                    print(f"  ⏭️  Skipping duplicate: {meta['title'][:60]}")
+                    continue
+
+            paper = Paper(
+                arxiv_id=arxiv_id,
+                title=str(meta["title"]),
+                authors=meta["authors"] if isinstance(meta["authors"], list) else [],
+                published=meta.get("published"),
+                pdf_url=str(pdf_url) if pdf_url else None,
+                cleaned_text=str(meta.get("cleaned_text", "")),
+                preprocessing_info=chunk_info[i] if i < len(chunk_info) else None,
+                embedding=embeddings[i].tolist(),
+                source="main",
+            )
+            db.add(paper)
+
+        db.commit()
+        print(f"\n💾 Saved {len(metadata)} papers to PostgreSQL database")
+    finally:
+        db.close()
+
+    # Also save CSV for backwards compatibility / evaluation script
     df = pd.DataFrame(metadata)
     df["embedding"] = list(embeddings)
     df["preprocessing_info"] = chunk_info
-    df.to_pickle("papers_enhanced.pkl")
     df.to_csv("papers_enhanced.csv", index=False)
-    print("\n💾 Saved enhanced metadata + full cleaned text + embeddings to papers_enhanced.pkl")
+    print("💾 Also saved papers_enhanced.csv for evaluation purposes")
     
     return df, embeddings
 

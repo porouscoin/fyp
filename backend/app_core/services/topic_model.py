@@ -9,6 +9,9 @@ from typing import Dict
 import pandas as pd
 from gensim import corpora, models
 
+from app_core.database import get_db_session
+from app_core.models import ClusterTopic
+
 
 class TopicModel:
     """Per-cluster LDA computation and naming."""
@@ -74,31 +77,61 @@ class TopicModel:
 
         return lda_model, dictionary
 
-    def _cluster_topics_file_path(self) -> str:
-        wordcloud_dir = os.path.join("static", "wordclouds")
-        return os.path.join(wordcloud_dir, "cluster_topics.json")
-
-    def load_saved_cluster_topics(self) -> Dict[str, str]:
-        path = self._cluster_topics_file_path()
-        if os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as handle:
-                    return json.load(handle)
-            except Exception as exc:  # noqa: BLE001
-                print(f"⚠️ Error loading saved cluster topics: {exc}")
-                return {}
-        return {}
-
-    def save_all_cluster_topics(self, mapping: Dict[str, str]) -> None:
-        path = self._cluster_topics_file_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+    def load_saved_cluster_topics(self, analysis_type: str = "main") -> Dict[str, str]:
+        """Load cluster topics from PostgreSQL."""
+        db = get_db_session()
         try:
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(mapping, handle, ensure_ascii=False, indent=2)
-        except Exception as exc:  # noqa: BLE001
-            print(f"⚠️ Error saving cluster topics: {exc}")
+            rows = db.query(ClusterTopic).filter_by(analysis_type=analysis_type).all()
+            return {str(row.cluster_id): row.topic_name for row in rows}
+        except Exception as exc:
+            print(f"⚠️ Error loading saved cluster topics: {exc}")
+            return {}
+        finally:
+            db.close()
 
-    def save_cluster_topic(self, cluster_id: int, topic_name: str) -> None:
-        mapping = self.load_saved_cluster_topics()
-        mapping[str(cluster_id)] = topic_name
-        self.save_all_cluster_topics(mapping)
+    def save_all_cluster_topics(self, mapping: Dict[str, str], analysis_type: str = "main") -> None:
+        """Save all cluster topics to PostgreSQL (upsert)."""
+        db = get_db_session()
+        try:
+            for cid_str, topic_name in mapping.items():
+                cid = int(cid_str)
+                existing = db.query(ClusterTopic).filter_by(
+                    cluster_id=cid, analysis_type=analysis_type
+                ).first()
+                if existing:
+                    existing.topic_name = topic_name
+                else:
+                    db.add(ClusterTopic(
+                        cluster_id=cid,
+                        topic_name=topic_name,
+                        analysis_type=analysis_type,
+                    ))
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            print(f"⚠️ Error saving cluster topics: {exc}")
+        finally:
+            db.close()
+
+    def save_cluster_topic(self, cluster_id: int, topic_name: str, analysis_type: str = "main") -> None:
+        """Save a single cluster topic to PostgreSQL (upsert)."""
+        cluster_id = int(cluster_id)  # ensure native int (numpy.int32 breaks psycopg2)
+        db = get_db_session()
+        try:
+            existing = db.query(ClusterTopic).filter_by(
+                cluster_id=cluster_id, analysis_type=analysis_type
+            ).first()
+            if existing:
+                existing.topic_name = topic_name
+            else:
+                db.add(ClusterTopic(
+                    cluster_id=cluster_id,
+                    topic_name=topic_name,
+                    analysis_type=analysis_type,
+                ))
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            print(f"⚠️ Error saving cluster topic: {exc}")
+        finally:
+            db.close()

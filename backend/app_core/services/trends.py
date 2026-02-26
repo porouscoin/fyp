@@ -1,6 +1,8 @@
 """Trends analysis service for papers_trends data."""
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 from collections import Counter
@@ -12,6 +14,8 @@ import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.linear_model import LinearRegression
 
+from app_core.database import get_db_session
+from app_core.models import Paper, WordcloudCache, ClusterTopic
 from app_core.services.venue_extractor import VenueExtractor
 
 
@@ -28,10 +32,7 @@ class TrendsData:
 
 
 class TrendsService:
-    """Service for trends analysis from papers_trends data."""
-
-    TRENDS_WORDCLOUD_DIR = os.path.join("static", "wordclouds", "trends")
-    TRENDS_TOPICS_FILE = os.path.join("static", "wordclouds", "trends", "trends_cluster_topics.json")
+    """Service for trends analysis from PostgreSQL database."""
 
     def __init__(self, topic_model, visualisation, preprocessing):
         self.topic_model = topic_model
@@ -40,108 +41,65 @@ class TrendsService:
         self._trends_data: Optional[TrendsData] = None
         self._venue_extractor = VenueExtractor()
 
-    def _ensure_trends_dir(self) -> None:
-        """Ensure the trends wordcloud directory exists."""
-        os.makedirs(self.TRENDS_WORDCLOUD_DIR, exist_ok=True)
-
-    def _trends_wordcloud_path(self, cluster_id: int) -> str:
-        """Get path for a trends wordcloud image."""
-        return os.path.join(self.TRENDS_WORDCLOUD_DIR, f"trends_cluster_{cluster_id}_wordcloud.png")
-
     def _load_saved_trends_topics(self) -> Dict[str, str]:
-        """Load saved trends cluster topics from JSON."""
-        if os.path.exists(self.TRENDS_TOPICS_FILE):
-            try:
-                with open(self.TRENDS_TOPICS_FILE, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception as e:
-                print(f"⚠️ Error loading trends topics: {e}")
-        return {}
+        """Load saved trends cluster topics from PostgreSQL."""
+        return self.topic_model.load_saved_cluster_topics(analysis_type="trends")
 
     def _save_trends_topics(self, topics: Dict[str, str]) -> None:
-        """Save trends cluster topics to JSON."""
-        self._ensure_trends_dir()
-        try:
-            with open(self.TRENDS_TOPICS_FILE, "w", encoding="utf-8") as f:
-                json.dump(topics, ensure_ascii=False, indent=2, fp=f)
-            print(f"✅ Saved trends topics to {self.TRENDS_TOPICS_FILE}")
-        except Exception as e:
-            print(f"⚠️ Error saving trends topics: {e}")
+        """Save trends cluster topics to PostgreSQL."""
+        self.topic_model.save_all_cluster_topics(topics, analysis_type="trends")
+        print("✅ Saved trends topics to database")
 
     def _check_trends_cache_exists(self, num_clusters: int) -> bool:
-        """Check if wordclouds and topics are already cached for trends."""
-        # Check if topics file exists
-        if not os.path.exists(self.TRENDS_TOPICS_FILE):
-            return False
-        
-        # Check if all wordcloud images exist
-        for cluster_id in range(num_clusters):
-            if not os.path.exists(self._trends_wordcloud_path(cluster_id)):
+        """Check if wordclouds and topics are already cached in DB for trends."""
+        db = get_db_session()
+        try:
+            # Check topics
+            topic_count = db.query(ClusterTopic).filter_by(analysis_type="trends").count()
+            if topic_count == 0:
                 return False
-        
-        return True
+            # Check wordclouds
+            wc_count = db.query(WordcloudCache).filter_by(analysis_type="trends").count()
+            return wc_count >= num_clusters
+        finally:
+            db.close()
 
     def _generate_trends_wordcloud(self, lda_model, cluster_id: int) -> Optional[str]:
-        """Generate and save wordcloud for a trends cluster."""
-        import base64
-        import io
-        import matplotlib
-        matplotlib.use('Agg')  # Use non-interactive backend
-        import matplotlib.pyplot as plt
-        from wordcloud import WordCloud
+        """Generate and save wordcloud for a trends cluster (stored in DB)."""
+        return self.visualisation.generate_wordcloud_base64(lda_model, cluster_id, analysis_type="trends")
 
-        filepath = self._trends_wordcloud_path(cluster_id)
-        self._ensure_trends_dir()
+    def load_trends_data_from_db(self) -> Optional[TrendsData]:
+        """Load and process trends data from PostgreSQL database."""
+        db = get_db_session()
+        try:
+            papers = db.query(Paper).filter(Paper.source == "trends").all()
+            if not papers:
+                print("ℹ️ No trends papers found in database – trends feature disabled")
+                return None
 
-        # Check if already exists
-        if os.path.exists(filepath):
-            try:
-                print(f"📂 Loading existing trends wordcloud for cluster {cluster_id}")
-                with open(filepath, "rb") as f:
-                    return base64.b64encode(f.read()).decode("utf-8")
-            except Exception as e:
-                print(f"⚠️ Error loading existing trends wordcloud: {e}")
+            print(f"📊 Loading trends data from database...")
+            rows = []
+            for p in papers:
+                rows.append({
+                    "id": p.id,
+                    "arxiv_id": p.arxiv_id,
+                    "title": p.title,
+                    "authors": p.authors or [],
+                    "published": p.published,
+                    "pdf_url": p.pdf_url,
+                    "cleaned_text": p.cleaned_text,
+                    "preprocessing_info": p.preprocessing_info,
+                    "embedding": np.array(p.embedding, dtype=np.float32) if p.embedding is not None else None,
+                })
+            df = pd.DataFrame(rows)
+            print(f"✅ Loaded {len(df)} papers for trends analysis from database")
+        finally:
+            db.close()
 
-        if lda_model is None:
-            return None
-
-        print(f"🎨 Generating new trends wordcloud for cluster {cluster_id}")
-
-        combined_words = Counter()
-        for topic_id in range(lda_model.num_topics):
-            topic_words = dict(lda_model.show_topic(topic_id, topn=5))
-            for word, weight in topic_words.items():
-                combined_words[word] += weight
-
-        if not combined_words:
-            return None
-
-        total_weight = sum(combined_words.values())
-        combined_words = {w: v / total_weight for w, v in combined_words.items()}
-
-        wordcloud = WordCloud(
-            width=800, height=500, background_color="white",
-            colormap="plasma", max_words=100
-        )
-        wordcloud = wordcloud.generate_from_frequencies(combined_words)
-
-        plt.figure(figsize=(10, 6))
-        plt.imshow(wordcloud, interpolation="bilinear")
-        plt.title(f"Trends Cluster {cluster_id} Topics", fontsize=16, fontweight="bold")
-        plt.axis("off")
-        plt.tight_layout()
-
-        plt.savefig(filepath, format="png", bbox_inches="tight", dpi=100)
-
-        buffer = io.BytesIO()
-        plt.savefig(buffer, format="png", bbox_inches="tight", dpi=100)
-        plt.close()
-
-        buffer.seek(0)
-        return base64.b64encode(buffer.getvalue()).decode("utf-8")
+        return self._process_trends_df(df)
 
     def load_trends_data(self, filepath: str = "papers_trends.pkl") -> Optional[TrendsData]:
-        """Load and process trends data, using cached wordclouds/topics if available."""
+        """Load and process trends data from pickle (legacy fallback)."""
         if not os.path.exists(filepath):
             print(f"❌ Trends data file not found: {filepath}")
             return None
@@ -150,6 +108,16 @@ class TrendsService:
             print(f"📊 Loading trends data from {filepath}...")
             df = pd.read_pickle(filepath)
             print(f"✅ Loaded {len(df)} papers for trends analysis")
+            return self._process_trends_df(df)
+        except Exception as e:
+            print(f"❌ Error loading trends data: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+
+    def _process_trends_df(self, df: pd.DataFrame) -> Optional[TrendsData]:
+        """Process a trends DataFrame (shared by DB and pickle loaders)."""
+        try:
 
             # Extract year from published column
             if "published" in df.columns:
@@ -435,24 +403,25 @@ class TrendsService:
         }
 
     def get_trends_wordclouds(self) -> Dict[str, str]:
-        """Get all trends wordclouds as base64 strings."""
-        import base64
-
+        """Get all trends wordclouds as base64 strings from database."""
         wordclouds = {}
         
         if self._trends_data is None:
             return wordclouds
 
         num_clusters = self._trends_data.kmeans.n_clusters
-
-        for cluster_id in range(num_clusters):
-            filepath = self._trends_wordcloud_path(cluster_id)
-            if os.path.exists(filepath):
-                try:
-                    with open(filepath, "rb") as f:
-                        wordclouds[str(cluster_id)] = base64.b64encode(f.read()).decode("utf-8")
-                except Exception as e:
-                    print(f"⚠️ Error loading trends wordcloud {cluster_id}: {e}")
+        db = get_db_session()
+        try:
+            for cluster_id in range(num_clusters):
+                cached = db.query(WordcloudCache).filter_by(
+                    cluster_id=cluster_id, analysis_type="trends"
+                ).first()
+                if cached:
+                    wordclouds[str(cluster_id)] = base64.b64encode(cached.image_data).decode("utf-8")
+        except Exception as e:
+            print(f"⚠️ Error loading trends wordclouds from DB: {e}")
+        finally:
+            db.close()
 
         return wordclouds
 

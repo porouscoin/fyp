@@ -13,6 +13,8 @@ from sklearn.cluster import KMeans
 from sentence_transformers import SentenceTransformer
 from dotenv import load_dotenv
 
+from .database import init_db, get_db_session
+from .models import Paper
 from .progress import ProgressManager
 from .services.api_handler import APIHandler
 from .services.embedding import Embedding
@@ -53,11 +55,40 @@ def _load_spacy_model():
         return spacy.load("en_core_web_sm")
 
 
+def _load_papers_from_db(source: str = "main") -> Optional[pd.DataFrame]:
+    """Load papers from PostgreSQL into a DataFrame (replaces pd.read_pickle)."""
+    db = get_db_session()
+    try:
+        papers = db.query(Paper).filter(Paper.source == source).all()
+        if not papers:
+            return None
+        rows = []
+        for p in papers:
+            rows.append({
+                "id": p.id,
+                "arxiv_id": p.arxiv_id,
+                "title": p.title,
+                "authors": p.authors or [],
+                "published": p.published,
+                "pdf_url": p.pdf_url,
+                "cleaned_text": p.cleaned_text,
+                "preprocessing_info": p.preprocessing_info,
+                "embedding": np.array(p.embedding, dtype=np.float32) if p.embedding is not None else None,
+            })
+        df = pd.DataFrame(rows)
+        return df
+    finally:
+        db.close()
+
+
 def init_app_state() -> AppState:
     """Initialise external models, load embeddings, and return a shared state object."""
     load_dotenv()
     nltk.download("punkt", quiet=True)
     nltk.download("stopwords", quiet=True)
+
+    # Initialise database tables (idempotent)
+    init_db()
 
     nlp = _load_spacy_model()
     sentence_model = SentenceTransformer("all-MiniLM-L6-v2")
@@ -78,13 +109,14 @@ def init_app_state() -> AppState:
     trends_service = None
 
     try:
-        if os.path.exists("papers_enhanced.pkl"):
-            df = pd.read_pickle("papers_enhanced.pkl")
-            print("✅ Loaded enhanced papers data")
+        df = _load_papers_from_db(source="main")
+        if df is not None and len(df) > 0:
+            print("✅ Loaded enhanced papers data from database")
 
-            if "embedding" in df.columns:
-                embeddings = np.vstack(df["embedding"].values)
-                print(f"📊 Loaded {len(df)} papers with embeddings")
+            if "embedding" in df.columns and df["embedding"].notna().any():
+                valid_mask = df["embedding"].notna()
+                embeddings = np.vstack(df.loc[valid_mask, "embedding"].values)
+                print(f"📊 Loaded {len(df)} papers with embeddings from database")
 
                 if len(embeddings) >= 3:
                     num_clusters = max(1, min(8, len(embeddings) // 3))
@@ -97,17 +129,14 @@ def init_app_state() -> AppState:
             else:
                 print("❌ No embeddings found in data")
         else:
-            print("❌ No existing papers data found. Please run prepare_data.py first.")
+            print("❌ No papers found in database. Please run prepare_data.py or migrate_to_db.py first.")
     except Exception as exc:
         print(f"❌ Error loading data: {exc}")
 
-    # Initialize trends service and load trends data
+    # Initialize trends service and load trends data from DB
     try:
         trends_service = TrendsService(topic_model, visualisation, preprocessing)
-        if os.path.exists("papers_trends.pkl"):
-            trends_service.load_trends_data("papers_trends.pkl")
-        else:
-            print("ℹ️ No papers_trends.pkl found - trends feature disabled")
+        trends_service.load_trends_data_from_db()
     except Exception as exc:
         print(f"⚠️ Error initializing trends service: {exc}")
         trends_service = None

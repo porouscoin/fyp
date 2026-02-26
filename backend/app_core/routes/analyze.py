@@ -4,11 +4,14 @@ from __future__ import annotations
 import os
 import re
 import time
+import tempfile
 
 import numpy as np
 from fastapi import APIRouter, Request, Form, UploadFile, File
 
 from ..utils.converters import convert_numpy_types
+from ..database import get_db_session
+from ..models import PdfCache
 
 router = APIRouter(tags=["analysis"])
 
@@ -226,14 +229,26 @@ async def analyze_pdf_upload(
         start_time = time.time()
 
         state.progress.send(session_id, "upload", "Uploading and saving PDF file...")
-        os.makedirs("temp_uploads", exist_ok=True)
         safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", pdf_file.filename)
-        temp_filename = os.path.join("temp_uploads", f"upload_{int(time.time())}_{safe_name}")
+        temp_basename = f"upload_{int(time.time())}_{safe_name}"
         content = await pdf_file.read()
+
+        # Save PDF to database
+        db = get_db_session()
+        try:
+            db.add(PdfCache(filename=temp_basename, pdf_data=content, source_type="upload"))
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        # Write temp file for text extraction
+        os.makedirs("temp_uploads", exist_ok=True)
+        temp_filename = os.path.join("temp_uploads", temp_basename)
         with open(temp_filename, "wb") as f:
             f.write(content)
 
-        temp_basename = os.path.basename(temp_filename)
         pdf_access_url = f"/api/temp-pdf/{temp_basename}"
         state.progress.send(session_id, "upload", "PDF uploaded successfully", completed=True)
 

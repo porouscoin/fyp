@@ -5,15 +5,18 @@ import asyncio
 import json
 import os
 import re
+import tempfile
 import threading
 from typing import Optional
 
 import arxiv
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from ..utils.converters import convert_numpy_types
+from ..database import get_db_session
+from ..models import PdfCache, WordcloudCache
 
 router = APIRouter(tags=["system"])
 
@@ -23,10 +26,15 @@ async def status(request: Request):
     state = request.app.state.app_state
     try:
         if state.df is not None and state.embeddings is not None:
-            wordcloud_dir = os.path.join("static", "wordclouds")
+            # Count cached wordclouds from database
             cached_wordclouds = 0
-            if os.path.exists(wordcloud_dir):
-                cached_wordclouds = len([f for f in os.listdir(wordcloud_dir) if f.endswith(".png")])
+            db = get_db_session()
+            try:
+                cached_wordclouds = db.query(WordcloudCache).count()
+            except Exception:
+                pass
+            finally:
+                db.close()
             status_data = {
                 "status": "ready",
                 "papers_loaded": int(len(state.df)),
@@ -176,6 +184,20 @@ async def summarize_sections(body: SummarizeSectionsBody, request: Request):
                 lpath = os.path.abspath(os.path.join("temp_uploads", fname))
                 if os.path.exists(lpath):
                     resolved_pdf_url = lpath
+                else:
+                    # Try PdfCache DB
+                    db = get_db_session()
+                    try:
+                        cached = db.query(PdfCache).filter_by(filename=fname).first()
+                        if cached:
+                            os.makedirs("temp_uploads", exist_ok=True)
+                            with open(lpath, "wb") as f:
+                                f.write(cached.pdf_data)
+                            resolved_pdf_url = lpath
+                    except Exception:
+                        pass
+                    finally:
+                        db.close()
         resolved_arxiv_id = str(body.arxiv_id) if body.arxiv_id else None
 
         emit("summary", "Starting section summarisation...", False, 0.0)
@@ -221,7 +243,22 @@ async def summarize_sections_stream(body: SummarizeSectionsBody, request: Reques
                 print(f"📂 Resolved temp PDF URL to local path: {local_path}")
                 resolved_pdf_url = local_path
             else:
-                print(f"⚠️ Temp PDF file not found: {local_path}")
+                # Try PdfCache DB
+                db = get_db_session()
+                try:
+                    cached = db.query(PdfCache).filter_by(filename=filename).first()
+                    if cached:
+                        os.makedirs("temp_uploads", exist_ok=True)
+                        with open(local_path, "wb") as f:
+                            f.write(cached.pdf_data)
+                        print(f"\U0001f4c2 Restored temp PDF from DB to: {local_path}")
+                        resolved_pdf_url = local_path
+                    else:
+                        print(f"\u26a0\ufe0f Temp PDF file not found: {local_path}")
+                except Exception:
+                    print(f"\u26a0\ufe0f Temp PDF file not found: {local_path}")
+                finally:
+                    db.close()
 
     resolved_arxiv_id = str(body.arxiv_id) if body.arxiv_id else None
 
@@ -301,6 +338,22 @@ async def serve_temp_pdf(filename: str):
     if not safe_name.lower().endswith(".pdf"):
         return {"error": "Not found"}
 
+    # Try serving from PdfCache DB first
+    db = get_db_session()
+    try:
+        cached = db.query(PdfCache).filter_by(filename=safe_name).first()
+        if cached:
+            return Response(
+                content=cached.pdf_data,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+            )
+    except Exception:
+        pass
+    finally:
+        db.close()
+
+    # Fall back to filesystem
     temp_dir = os.path.abspath("temp_uploads")
     file_path = os.path.join(temp_dir, safe_name)
     if not os.path.exists(file_path):
