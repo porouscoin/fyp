@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
 import {
   Chart as ChartJS,
@@ -23,23 +24,32 @@ function formatInsightText(text: string) {
 }
 
 function heatmapColor(value: number) {
-  if (value === 0) return { bg: 'rgba(148,163,184,.05)', text: 'var(--text-light)' };
-  if (value < 10) return { bg: 'rgba(8,145,178,.08)', text: 'var(--text-muted)' };
-  if (value < 20) return { bg: 'rgba(8,145,178,.15)', text: 'var(--primary)' };
-  if (value < 30) return { bg: 'rgba(8,145,178,.25)', text: 'var(--primary)' };
-  if (value < 40) return { bg: 'rgba(8,145,178,.40)', text: '#fff' };
-  if (value < 50) return { bg: 'rgba(8,145,178,.55)', text: '#fff' };
-  if (value < 60) return { bg: 'rgba(8,145,178,.70)', text: '#fff' };
-  return { bg: 'rgba(8,145,178,.85)', text: '#fff' };
+  if (value === 0) return { bg: 'rgba(148,163,184,.05)', text: '#94a3b8' };
+  if (value < 10) return { bg: 'rgba(99,102,241,.06)', text: '#6366f1' };
+  if (value < 20) return { bg: 'rgba(99,102,241,.12)', text: '#6366f1' };
+  if (value < 30) return { bg: 'rgba(99,102,241,.22)', text: '#4f46e5' };
+  if (value < 40) return { bg: 'rgba(99,102,241,.35)', text: '#fff' };
+  if (value < 50) return { bg: 'rgba(99,102,241,.50)', text: '#fff' };
+  if (value < 60) return { bg: 'rgba(99,102,241,.65)', text: '#fff' };
+  return { bg: 'rgba(99,102,241,.82)', text: '#fff' };
 }
 
-const BAR_COLORS = ['#0891b2', '#0e7490', '#155e75', '#164e63', '#083344', '#0d9488', '#059669'];
+const BAR_COLORS = ['#6366f1', '#0891b2', '#8b5cf6', '#0d9488', '#ec4899', '#f59e0b', '#10b981'];
+
+const CLUSTER_ICONS = [
+  <svg key="0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>,
+  <svg key="1" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,
+  <svg key="2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>,
+  <svg key="3" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+  <svg key="4" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+  <svg key="5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>,
+  <svg key="6" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>,
+];
 
 /* ─── component ─── */
 export default function TrendsTab() {
   const [subTab, setSubTab] = useState<'trends' | 'momentum' | 'venues'>('trends');
 
-  // core state
   const [loading, setLoading] = useState(true);
   const [trendsAvailable, setTrendsAvailable] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -48,13 +58,12 @@ export default function TrendsTab() {
   const [wordclouds, setWordclouds] = useState<Record<string, string>>({});
   const [clusterLabels, setClusterLabels] = useState<Record<string, string>>({});
   const [wordcloudModal, setWordcloudModal] = useState<{ clusterId: string; label: string } | null>(null);
+  const [expandedCluster, setExpandedCluster] = useState<number | null>(null);
 
-  // momentum
   const [momentumLoading, setMomentumLoading] = useState(false);
   const [momentum, setMomentum] = useState<any>(null);
   const [momentumError, setMomentumError] = useState('');
 
-  // venues
   const [venueStatus, setVenueStatus] = useState<any>(null);
   const [venueData, setVenueData] = useState<any>(null);
   const [venueTopicAnalysis, setVenueTopicAnalysis] = useState<any>(null);
@@ -76,13 +85,11 @@ export default function TrendsTab() {
           return;
         }
         setTrendsAvailable(true);
-
         const [chartRes, summaryRes, wcRes] = await Promise.all([
           apiFetch<any>('/trends/data'),
           apiFetch<any>('/trends/summary'),
           apiFetch<any>('/trends/wordclouds'),
         ]);
-
         if (summaryRes.success) setSummary(summaryRes.summary);
         if (chartRes.success) setChartData(chartRes.chart_data);
         if (wcRes.success) {
@@ -98,7 +105,6 @@ export default function TrendsTab() {
     })();
   }, []);
 
-  /* ─── Load momentum on tab switch ─── */
   useEffect(() => {
     if (subTab !== 'momentum' || momentum) return;
     setMomentumLoading(true);
@@ -109,7 +115,6 @@ export default function TrendsTab() {
       .finally(() => setMomentumLoading(false));
   }, [subTab, momentum]);
 
-  /* ─── Load venue status on tab switch ─── */
   useEffect(() => {
     if (subTab !== 'venues' || venueStatus) return;
     setVenuesLoading(true);
@@ -127,7 +132,6 @@ export default function TrendsTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
 
-  /* ─── Load venue data when available ─── */
   const loadVenueData = useCallback(async () => {
     setVenuesLoading(true);
     setVenuesError('');
@@ -135,11 +139,8 @@ export default function TrendsTab() {
       const res = await apiFetch<any>('/trends/venues/data');
       if (res.success) setVenueData(res.data);
       else setVenuesError(res.error || 'No venue data');
-    } catch {
-      setVenuesError('Failed to load venue data');
-    } finally {
-      setVenuesLoading(false);
-    }
+    } catch { setVenuesError('Failed to load venue data'); }
+    finally { setVenuesLoading(false); }
   }, []);
 
   const loadVenueTopicAnalysis = useCallback(async () => {
@@ -157,7 +158,6 @@ export default function TrendsTab() {
     }
   }, [venueStatus, venueData, loadVenueData, loadVenueTopicAnalysis]);
 
-  /* ─── Venue extraction ─── */
   const pollExtraction = useCallback(() => {
     const interval = setInterval(async () => {
       try {
@@ -189,8 +189,8 @@ export default function TrendsTab() {
     }
   };
 
-  /* ─── Shared light-theme chart options ─── */
-  const darkChartOptions = (yLabel: string) => ({
+  /* ─── Chart options ─── */
+  const chartOptions = (yLabel: string) => ({
     responsive: true,
     maintainAspectRatio: true,
     plugins: {
@@ -209,8 +209,8 @@ export default function TrendsTab() {
         backgroundColor: 'rgba(15, 23, 42, .95)',
         titleFont: { size: 14 },
         bodyFont: { size: 13 },
-        padding: 12,
-        cornerRadius: 8,
+        padding: 14,
+        cornerRadius: 12,
         callbacks: {
           label: (ctx: any) => {
             let label = ctx.dataset.label || '';
@@ -223,40 +223,40 @@ export default function TrendsTab() {
     },
     scales: {
       x: {
-        title: { display: true, text: 'Year', color: '#64748b', font: { size: 13, weight: 'bold' as const } },
-        ticks: { color: '#64748b' },
+        title: { display: true, text: 'Year', color: '#94a3b8', font: { size: 12, weight: 'bold' as const } },
+        ticks: { color: '#94a3b8', font: { size: 11 } },
         grid: { display: false },
       },
       y: {
-        title: { display: true, text: yLabel, color: '#64748b', font: { size: 13, weight: 'bold' as const } },
+        title: { display: true, text: yLabel, color: '#94a3b8', font: { size: 12, weight: 'bold' as const } },
         beginAtZero: true,
-        ticks: { color: '#64748b' },
-        grid: { color: 'rgba(148,163,184,.15)' },
+        ticks: { color: '#94a3b8', font: { size: 11 } },
+        grid: { color: 'rgba(226,232,240,.4)' },
       },
     },
     interaction: { mode: 'nearest' as const, axis: 'x' as const, intersect: false },
   });
 
-  /* ════════════════════════════════════════
-     RENDER
-  ════════════════════════════════════════ */
+  /* ═══ RENDER ═══ */
 
   if (loading) {
     return (
-      <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-        <span className="spinner" style={{ margin: '0 auto' }} />
-        <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>Loading trends data...</p>
+      <div className="trends-loading-state">
+        <div className="trends-loading-pulse" />
+        <div className="trends-loading-pulse" />
+        <div className="trends-loading-pulse" />
       </div>
     );
   }
 
   if (!trendsAvailable) {
     return (
-      <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-        <p style={{ fontSize: '2rem', marginBottom: '1rem' }}><span className="material-symbols-outlined" style={{ fontSize: '2rem' }}>bar_chart</span></p>
-        <p style={{ color: 'var(--text-muted)' }}>
-          {errorMsg || 'Trends data not available. Run prepare_data.py to generate papers_trends.pkl.'}
-        </p>
+      <div className="trends-empty-state">
+        <div className="trends-empty-icon">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <h3>No Trends Data Available</h3>
+        <p>{errorMsg || 'Run prepare_data.py to generate trends data first.'}</p>
       </div>
     );
   }
@@ -265,444 +265,536 @@ export default function TrendsTab() {
   const topVenues = venueStats?.top_venues;
 
   return (
-    <div>
-      {/* Page Header */}
-      <div className="page-header">
-        <h1 className="page-title">Research Trends</h1>
-        <p className="page-subtitle">Explore publication patterns and research momentum across topics</p>
-      </div>
-
-      {/* ── Stats Bar ── */}
-      {summary && (
-        <div className="grid-3" style={{ marginBottom: '1.5rem' }}>
-          <div className="stat-card">
-            <div className="stat-value">cs.CL</div>
-            <div className="stat-label">Domain</div>
+    <div className="trends-page">
+      {/* ── Hero Banner ── */}
+      <motion.div
+        className="trends-hero"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5 }}
+      >
+        <div className="trends-hero-bg" />
+        <div className="trends-hero-content">
+          <div className="trends-hero-left">
+            <h1 className="trends-hero-title">Research Trends</h1>
+            <p className="trends-hero-subtitle">Discover publication patterns, momentum shifts, and venue analytics across topics</p>
           </div>
-          <div className="stat-card">
-            <div className="stat-value">{summary.num_clusters}</div>
-            <div className="stat-label">Research Clusters</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">{summary.year_range}</div>
-            <div className="stat-label">Year Range</div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Sub-tabs ── */}
-      <div className="sub-tabs">
-        <button className={`sub-tab ${subTab === 'trends' ? 'active' : ''}`} onClick={() => setSubTab('trends')}>
-          Trends
-        </button>
-        <button className={`sub-tab ${subTab === 'momentum' ? 'active' : ''}`} onClick={() => setSubTab('momentum')}>
-          Momentum
-        </button>
-        <button className={`sub-tab ${subTab === 'venues' ? 'active' : ''}`} onClick={() => setSubTab('venues')}>
-          Venues
-        </button>
-      </div>
-
-      {/* ════════════════════════════════════
-           PUBLICATION TRENDS TAB
-      ════════════════════════════════════ */}
-      {subTab === 'trends' && (
-        <div>
-          {/* Chart */}
-          {chartData && (
-            <div className="card" style={{ marginBottom: '1.5rem' }}>
-              <h3 className="card-title">Publications per Year by Cluster</h3>
-              <Line
-                data={{
-                  labels: chartData.labels || [],
-                  datasets: (chartData.datasets || []).map((ds: any) => ({
-                    ...ds,
-                    tension: 0.3,
-                    pointRadius: 3,
-                  })),
-                }}
-                options={darkChartOptions('Number of Publications')}
-              />
-            </div>
-          )}
-
-          {/* Cluster topic overview cards */}
-          {summary?.cluster_stats && summary.cluster_stats.length > 0 && (
-            <div>
-              <h3 className="card-title" style={{ marginBottom: '1rem' }}>Cluster Overview</h3>
-              <div className="trends-cluster-grid">
-                {summary.cluster_stats.map((cs: any) => (
-                  <div
-                    key={cs.cluster_id}
-                    className="trends-cluster-card"
-                    onClick={() =>
-                      wordclouds[String(cs.cluster_id)] &&
-                      setWordcloudModal({ clusterId: String(cs.cluster_id), label: cs.label })
-                    }
-                    style={{ cursor: wordclouds[String(cs.cluster_id)] ? 'pointer' : 'default' }}
-                  >
-                    <div className="trends-cluster-header">
-                      <span className="trends-cluster-label">{cs.label}</span>
-                      <span className="trends-cluster-count">{cs.paper_count} papers</span>
-                    </div>
-                    <div className="trends-cluster-years">{cs.year_range}</div>
-                  </div>
-                ))}
+          {summary && (
+            <div className="trends-hero-stats">
+              <div className="trends-hero-stat">
+                <span className="trends-hero-stat-val">{summary.num_clusters}</span>
+                <span className="trends-hero-stat-label">Clusters</span>
+              </div>
+              <div className="trends-hero-stat-divider" />
+              <div className="trends-hero-stat">
+                <span className="trends-hero-stat-val">{summary.year_range}</span>
+                <span className="trends-hero-stat-label">Year Range</span>
+              </div>
+              <div className="trends-hero-stat-divider" />
+              <div className="trends-hero-stat">
+                <span className="trends-hero-stat-val">cs.CL</span>
+                <span className="trends-hero-stat-label">Domain</span>
               </div>
             </div>
           )}
+        </div>
+      </motion.div>
 
-          {/* Wordcloud modal */}
-          {wordcloudModal && wordclouds[wordcloudModal.clusterId] && (
-            <div
-              className="modal-overlay"
-              onClick={(e) => { if (e.target === e.currentTarget) setWordcloudModal(null); }}
-            >
-              <div className="modal-content" style={{ maxWidth: '750px' }}>
-                <button className="modal-close" onClick={() => setWordcloudModal(null)}>×</button>
-                <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '1rem' }}>
-                  Trends Cluster: {wordcloudModal.label}
-                </h2>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: '1.5rem', alignItems: 'start' }}>
+      {/* ── Tab Switcher ── */}
+      <motion.div
+        className="trends-tab-bar"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, delay: 0.1 }}
+      >
+        {[
+          { id: 'trends' as const, label: 'Publication Trends', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> },
+          { id: 'momentum' as const, label: 'Topic Momentum', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
+          { id: 'venues' as const, label: 'Venue Analytics', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            className={`trends-tab-btn ${subTab === tab.id ? 'active' : ''}`}
+            onClick={() => setSubTab(tab.id)}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+            {subTab === tab.id && (
+              <motion.div className="trends-tab-indicator" layoutId="trendsTabIndicator" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />
+            )}
+          </button>
+        ))}
+      </motion.div>
+
+      {/* ═══ PUBLICATION TRENDS ═══ */}
+      <AnimatePresence mode="wait">
+        {subTab === 'trends' && (
+          <motion.div key="trends" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
+            {/* Chart */}
+            {chartData && (
+              <div className="trends-chart-card">
+                <div className="trends-chart-header">
                   <div>
-                    <p style={{ marginBottom: '.5rem', color: 'var(--text-muted)' }}>
-                      <strong style={{ color: 'var(--text)' }}>Cluster ID:</strong> {wordcloudModal.clusterId}
-                    </p>
-                    <p style={{ color: 'var(--text-muted)' }}>
-                      <strong style={{ color: 'var(--text)' }}>Topic:</strong> {wordcloudModal.label}
-                    </p>
+                    <h3 className="trends-chart-title">Publications per Year</h3>
+                    <p className="trends-chart-subtitle">Cluster distribution over time</p>
                   </div>
-                  <div style={{ textAlign: 'center' }}>
-                    <img
-                      src={`data:image/png;base64,${wordclouds[wordcloudModal.clusterId]}`}
-                      alt="Wordcloud"
-                      style={{ maxWidth: '100%', borderRadius: 'var(--radius-sm)', boxShadow: '0 10px 25px rgba(0,0,0,.4)' }}
-                    />
+                  <div className="trends-chart-badge">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg>
+                    Live Data
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ════════════════════════════════════
-           TOPIC MOMENTUM TAB
-      ════════════════════════════════════ */}
-      {subTab === 'momentum' && (
-        <div>
-          {momentumLoading && (
-            <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-              <span className="spinner" style={{ margin: '0 auto' }} />
-              <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>Loading topic momentum data...</p>
-            </div>
-          )}
-
-          {momentumError && !momentumLoading && (
-            <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-              <p style={{ color: 'var(--error)' }}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle' }}>warning</span> {momentumError}</p>
-            </div>
-          )}
-
-          {momentum && !momentumLoading && (
-            <div>
-              {/* Momentum chart */}
-              {momentum.chart_data && (
-                <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">5-Year Topic Forecast</h3>
+                <div className="trends-chart-body">
                   <Line
                     data={{
-                      labels: momentum.chart_data.labels || [],
-                      datasets: (momentum.chart_data.datasets || []).map((ds: any) => ({
+                      labels: chartData.labels || [],
+                      datasets: (chartData.datasets || []).map((ds: any) => ({
                         ...ds,
-                        tension: 0.3,
-                        pointRadius: ds.borderDash ? 0 : 3,
-                      })),
-                    }}
-                    options={{
-                      ...darkChartOptions('Number of Publications'),
-                      plugins: {
-                        ...darkChartOptions('Number of Publications').plugins,
-                        legend: {
-                          ...darkChartOptions('Number of Publications').plugins.legend,
-                          labels: {
-                            ...darkChartOptions('Number of Publications').plugins.legend.labels,
-                            filter: (item: any) => !item.text?.includes('(Forecast)'),
-                          },
-                        },
-                      },
-                    }}
-                  />
-                  {/* Custom legend for historical vs forecast */}
-                  <div className="momentum-legend">
-                    <div className="momentum-legend-item">
-                      <div className="momentum-legend-line solid" />
-                      <span>Historical Data</span>
-                    </div>
-                    <div className="momentum-legend-item">
-                      <div className="momentum-legend-line dashed" />
-                      <span>5-Year Forecast</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Momentum insight cards */}
-              {momentum.insights && momentum.insights.length > 0 && (
-                <div>
-                  <h3 className="card-title" style={{ marginBottom: '1rem' }}>
-                    Momentum Highlights
-                  </h3>
-                  <div className="momentum-grid">
-                    {momentum.insights.map((ins: any, i: number) => {
-                      const trendClass =
-                        ins.trend_direction === 'rising'
-                          ? 'rising'
-                          : ins.trend_direction === 'declining'
-                          ? 'declining'
-                          : 'stable';
-                      const growthSign = ins.growth_percentage >= 0 ? '+' : '';
-                      const growthClass = ins.growth_percentage >= 0 ? 'positive' : 'negative';
-
-                      return (
-                        <div key={i} className={`momentum-card ${trendClass}`}>
-                          <div className="momentum-card-header">
-                            <span className="momentum-card-title">{ins.label}</span>
-                            <span className="momentum-card-trend">{ins.trend_icon}</span>
-                          </div>
-                          <div className="momentum-card-stats">
-                            <div className="momentum-stat">
-                              <div className="momentum-stat-label">Growth Rate</div>
-                              <div className={`momentum-stat-value ${growthClass}`}>
-                                {growthSign}{ins.slope?.toFixed(1)}/yr
-                              </div>
-                            </div>
-                            <div className="momentum-stat">
-                              <div className="momentum-stat-label">Historical Total</div>
-                              <div className="momentum-stat-value">{ins.total_historical}</div>
-                            </div>
-                            <div className="momentum-stat">
-                              <div className="momentum-stat-label">5yr Forecast</div>
-                              <div className="momentum-stat-value">{ins.total_predicted_5yr}</div>
-                            </div>
-                            <div className="momentum-stat">
-                              <div className="momentum-stat-label">Model Fit (R²)</div>
-                              <div className="momentum-stat-value">
-                                {(ins.r_squared * 100).toFixed(1)}%
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ════════════════════════════════════
-           PUBLICATION VENUES TAB
-      ════════════════════════════════════ */}
-      {subTab === 'venues' && (
-        <div>
-          {/* Loading */}
-          {venuesLoading && !extracting && (
-            <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-              <span className="spinner" style={{ margin: '0 auto' }} />
-              <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>Loading venue data...</p>
-            </div>
-          )}
-
-          {/* Error */}
-          {venuesError && (
-            <div className="card" style={{ textAlign: 'center', padding: '2rem', marginBottom: '1rem' }}>
-              <p style={{ color: 'var(--error)' }}><span className="material-symbols-outlined" style={{ verticalAlign: 'middle' }}>warning</span> {venuesError}</p>
-            </div>
-          )}
-
-          {/* Extraction prompt */}
-          {venueStatus && !venueStatus.available && !extracting && !venuesLoading && (
-            <div className="card">
-              <div style={{ textAlign: 'center', padding: '2rem' }}>
-                <div style={{ width: 64, height: 64, margin: '0 auto .75rem', background: 'var(--surface-alt)', borderRadius: 'var(--radius)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg width="28" height="28" fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                </div>
-                <h3 style={{ marginBottom: '.5rem' }}>Venue Data Not Available</h3>
-                <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', maxWidth: '500px', margin: '0 auto 1.5rem' }}>
-                  Publication venue information hasn&apos;t been extracted yet. This process will analyze each paper
-                  to identify its publication venue.
-                </p>
-                <button className="btn btn-primary" onClick={startExtraction}>
-                  Extract Venues
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Extraction in progress */}
-          {extracting && (
-            <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-              <span className="spinner" style={{ margin: '0 auto' }} />
-              <p style={{ marginTop: '1rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                Extracting venue data...
-              </p>
-              <div className="progress-bar" style={{ marginBottom: '.5rem' }}>
-                <div
-                  className="progress-fill"
-                  style={{
-                    width: `${
-                      extractionProgress.total > 0
-                        ? (extractionProgress.progress / extractionProgress.total) * 100
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-              <p style={{ fontSize: '.85rem', color: 'var(--text-muted)' }}>
-                Processing {extractionProgress.progress} of {extractionProgress.total} papers (
-                {extractionProgress.total > 0
-                  ? Math.round((extractionProgress.progress / extractionProgress.total) * 100)
-                  : 0}
-                %)
-              </p>
-            </div>
-          )}
-
-          {/* Venue data loaded */}
-          {venueData && !venuesLoading && (
-            <div>
-              {/* Venue stats — 4 cards */}
-              {venueStats && (
-                <div className="grid-4" style={{ marginBottom: '1.5rem' }}>
-                  <div className="stat-card">
-                    <div className="stat-label">Total Papers</div>
-                    <div className="stat-value">{venueStats.total_papers}</div>
-                  </div>
-                  <div className="stat-card">
-                    <div className="stat-label">Unique Venues</div>
-                    <div className="stat-value">{venueStats.unique_venues}</div>
-                  </div>
-                  <div className="stat-card">
-                    <div className="stat-label">Known Venues</div>
-                    <div className="stat-value">{venueStats.known_venues}</div>
-                  </div>
-                  <div className="stat-card">
-                    <div className="stat-label">Unknown</div>
-                    <div className="stat-value">{venueStats.unknown_venues}</div>
-                  </div>
-                </div>
-              )}
-
-              {/* Venue chart */}
-              {venueData.chart_data && (
-                <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">Publications per Year by Venue</h3>
-                  <Line
-                    data={{
-                      labels: venueData.chart_data.labels || [],
-                      datasets: (venueData.chart_data.datasets || []).map((ds: any) => ({
-                        ...ds,
-                        tension: 0.3,
+                        tension: 0.4,
                         pointRadius: 3,
+                        pointHoverRadius: 6,
+                        borderWidth: 2.5,
                       })),
                     }}
-                    options={darkChartOptions('Number of Publications')}
+                    options={chartOptions('Number of Publications')}
                   />
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* Top venues list */}
-              {topVenues && topVenues.length > 0 && (
-                <div className="card" style={{ marginBottom: '1.5rem' }}>
-                  <h3 className="card-title">Top Publication Venues</h3>
-                  <div className="venue-top-list">
-                    {topVenues.map((v: any, i: number) => (
-                      <div key={i} className="venue-list-item">
-                        <span className="venue-rank">{i + 1}.</span>
-                        <span className="venue-name-text">{v.venue}</span>
-                        <span className="venue-count-badge">{v.count} papers</span>
-                      </div>
-                    ))}
-                  </div>
+            {/* Cluster cards */}
+            {summary?.cluster_stats && summary.cluster_stats.length > 0 && (
+              <div className="trends-clusters-section">
+                <div className="trends-section-header">
+                  <h3>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                    Research Clusters
+                  </h3>
+                  <span className="trends-section-count">{summary.cluster_stats.length} clusters</span>
                 </div>
+                <div className="trends-cluster-grid-v2">
+                  {summary.cluster_stats.map((cs: any, i: number) => {
+                    const isExpanded = expandedCluster === i;
+                    const hasWc = !!wordclouds[String(cs.cluster_id)];
+                    return (
+                      <motion.div
+                        key={cs.cluster_id}
+                        className={`trends-cluster-card-v2 ${isExpanded ? 'expanded' : ''}`}
+                        layout
+                        onClick={() => setExpandedCluster(isExpanded ? null : i)}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: i * 0.04 }}
+                      >
+                        <div className="tcc-top-accent" style={{ background: BAR_COLORS[i % BAR_COLORS.length] }} />
+                        <div className="tcc-header">
+                          <div className="tcc-icon" style={{ background: `${BAR_COLORS[i % BAR_COLORS.length]}15`, color: BAR_COLORS[i % BAR_COLORS.length] }}>
+                            {CLUSTER_ICONS[i % CLUSTER_ICONS.length]}
+                          </div>
+                          <div className="tcc-info">
+                            <span className="tcc-label">{cs.label}</span>
+                            <span className="tcc-years">{cs.year_range}</span>
+                          </div>
+                          <span className="tcc-count">{cs.paper_count}</span>
+                        </div>
+                        <AnimatePresence>
+                          {isExpanded && (
+                            <motion.div
+                              className="tcc-expanded"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.25 }}
+                            >
+                              <div className="tcc-expand-inner">
+                                {hasWc && (
+                                  <button
+                                    className="tcc-wordcloud-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setWordcloudModal({ clusterId: String(cs.cluster_id), label: cs.label });
+                                    }}
+                                  >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                    View Word Cloud
+                                  </button>
+                                )}
+                                <div className="tcc-mini-stats">
+                                  <div className="tcc-mini-stat">
+                                    <span className="tcc-mini-val">{cs.paper_count}</span>
+                                    <span className="tcc-mini-label">Papers</span>
+                                  </div>
+                                  <div className="tcc-mini-stat">
+                                    <span className="tcc-mini-val">#{cs.cluster_id}</span>
+                                    <span className="tcc-mini-label">Cluster ID</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                        <div className="tcc-expand-hint">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={isExpanded ? 'rotated' : ''}>
+                            <polyline points="6 9 12 15 18 9"/>
+                          </svg>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Wordcloud modal */}
+            <AnimatePresence>
+              {wordcloudModal && wordclouds[wordcloudModal.clusterId] && (
+                <motion.div
+                  className="modal-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={(e) => { if (e.target === e.currentTarget) setWordcloudModal(null); }}
+                >
+                  <motion.div
+                    className="trends-wc-modal"
+                    initial={{ scale: 0.9, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.9, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                  >
+                    <div className="trends-wc-modal-header">
+                      <div>
+                        <h2 className="trends-wc-modal-title">{wordcloudModal.label}</h2>
+                        <p className="trends-wc-modal-sub">Cluster #{wordcloudModal.clusterId} Word Cloud</p>
+                      </div>
+                      <button className="trends-wc-modal-close" onClick={() => setWordcloudModal(null)} aria-label="Close word cloud modal">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                      </button>
+                    </div>
+                    <div className="trends-wc-modal-body">
+                      <img
+                        src={`data:image/png;base64,${wordclouds[wordcloudModal.clusterId]}`}
+                        alt="Wordcloud"
+                        className="trends-wc-img"
+                      />
+                    </div>
+                  </motion.div>
+                </motion.div>
               )}
+            </AnimatePresence>
+          </motion.div>
+        )}
 
-              {/* ── Venue-Topic Analysis Section ── */}
-              <div className="card" style={{ marginBottom: '1.5rem' }}>
-                <h3 className="card-title">Venue-Topic Specialization</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '.9rem', marginBottom: '1.25rem' }}>
-                  Discover which publication venues focus on specific research topics
-                </p>
+        {/* ═══ TOPIC MOMENTUM ═══ */}
+        {subTab === 'momentum' && (
+          <motion.div key="momentum" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
+            {momentumLoading && (
+              <div className="trends-loading-state">
+                <div className="trends-loading-pulse" />
+                <div className="trends-loading-pulse" />
+              </div>
+            )}
 
-                {venueTopicLoading && (
-                  <div style={{ textAlign: 'center', padding: '2rem' }}>
-                    <span className="spinner" style={{ margin: '0 auto' }} />
-                    <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>
-                      Analyzing venue-topic relationships...
-                    </p>
+            {momentumError && !momentumLoading && (
+              <div className="trends-empty-state" style={{ padding: '2rem' }}>
+                <p style={{ color: '#ef4444' }}>{momentumError}</p>
+              </div>
+            )}
+
+            {momentum && !momentumLoading && (
+              <>
+                {/* Forecast chart */}
+                {momentum.chart_data && (
+                  <div className="trends-chart-card">
+                    <div className="trends-chart-header">
+                      <div>
+                        <h3 className="trends-chart-title">5-Year Topic Forecast</h3>
+                        <p className="trends-chart-subtitle">Historical data with projected trends</p>
+                      </div>
+                      <div className="trends-chart-badge forecast">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        Forecast
+                      </div>
+                    </div>
+                    <div className="trends-chart-body">
+                      <Line
+                        data={{
+                          labels: momentum.chart_data.labels || [],
+                          datasets: (momentum.chart_data.datasets || []).map((ds: any) => ({
+                            ...ds,
+                            tension: 0.4,
+                            pointRadius: ds.borderDash ? 0 : 3,
+                            pointHoverRadius: 5,
+                            borderWidth: 2.5,
+                          })),
+                        }}
+                        options={{
+                          ...chartOptions('Number of Publications'),
+                          plugins: {
+                            ...chartOptions('Number of Publications').plugins,
+                            legend: {
+                              ...chartOptions('Number of Publications').plugins.legend,
+                              labels: {
+                                ...chartOptions('Number of Publications').plugins.legend.labels,
+                                filter: (item: any) => !item.text?.includes('(Forecast)'),
+                              },
+                            },
+                          },
+                        }}
+                      />
+                    </div>
+                    <div className="trends-chart-legend">
+                      <div className="trends-legend-item">
+                        <div className="trends-legend-line solid" />
+                        <span>Historical Data</span>
+                      </div>
+                      <div className="trends-legend-item">
+                        <div className="trends-legend-line dashed" />
+                        <span>5-Year Forecast</span>
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                {venueTopicAnalysis && !venueTopicLoading && (
-                  <div>
-                    {/* Insights */}
-                    {venueTopicAnalysis.insights && venueTopicAnalysis.insights.length > 0 && (
-                      <div className="venue-topic-insights-grid">
-                        {venueTopicAnalysis.insights.map((ins: any, i: number) => (
-                          <div key={i} className="venue-topic-insight-card">
-                            <div className="insight-header">
-                              <span className="insight-icon">{ins.icon}</span>
-                              <span className="insight-title">{ins.title}</span>
+                {/* Momentum cards */}
+                {momentum.insights && momentum.insights.length > 0 && (
+                  <div className="trends-clusters-section">
+                    <div className="trends-section-header">
+                      <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        Momentum Insights
+                      </h3>
+                    </div>
+                    <div className="momentum-grid-v2">
+                      {momentum.insights.map((ins: any, i: number) => {
+                        const trendClass = ins.trend_direction === 'rising' ? 'rising' : ins.trend_direction === 'declining' ? 'declining' : 'stable';
+                        const growthSign = ins.growth_percentage >= 0 ? '+' : '';
+                        return (
+                          <motion.div
+                            key={i}
+                            className={`momentum-card-v2 ${trendClass}`}
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.35, delay: i * 0.05 }}
+                          >
+                            <div className="mc2-trend-icon">{ins.trend_icon}</div>
+                            <h4 className="mc2-title">{ins.label}</h4>
+                            <div className="mc2-growth">
+                              <span className={`mc2-growth-val ${ins.growth_percentage >= 0 ? 'positive' : 'negative'}`}>
+                                {growthSign}{ins.slope?.toFixed(1)}/yr
+                              </span>
                             </div>
-                            <div
-                              className="insight-text"
-                              dangerouslySetInnerHTML={{ __html: formatInsightText(ins.text) }}
+                            <div className="mc2-stats-row">
+                              <div className="mc2-stat">
+                                <span className="mc2-stat-num">{ins.total_historical}</span>
+                                <span className="mc2-stat-label">Historical</span>
+                              </div>
+                              <div className="mc2-stat">
+                                <span className="mc2-stat-num">{ins.total_predicted_5yr}</span>
+                                <span className="mc2-stat-label">5yr Forecast</span>
+                              </div>
+                              <div className="mc2-stat">
+                                <span className="mc2-stat-num">{(ins.r_squared * 100).toFixed(0)}%</span>
+                                <span className="mc2-stat-label">R² Fit</span>
+                              </div>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </motion.div>
+        )}
+
+        {/* ═══ VENUES ═══ */}
+        {subTab === 'venues' && (
+          <motion.div key="venues" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
+            {venuesLoading && !extracting && (
+              <div className="trends-loading-state">
+                <div className="trends-loading-pulse" />
+                <div className="trends-loading-pulse" />
+              </div>
+            )}
+
+            {venuesError && (
+              <div className="trends-empty-state" style={{ padding: '1.5rem', marginBottom: '1rem' }}>
+                <p style={{ color: '#ef4444' }}>{venuesError}</p>
+              </div>
+            )}
+
+            {venueStatus && !venueStatus.available && !extracting && !venuesLoading && (
+              <div className="trends-empty-state">
+                <div className="trends-empty-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </div>
+                <h3>Venue Data Not Available</h3>
+                <p>Publication venue information hasn&apos;t been extracted yet.</p>
+                <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={startExtraction}>Extract Venues</button>
+              </div>
+            )}
+
+            {extracting && (
+              <div className="trends-extracting-card">
+                <span className="spinner" />
+                <p className="trends-extracting-text">Extracting venue data...</p>
+                <div className="trends-extracting-bar">
+                  <motion.div
+                    className="trends-extracting-fill"
+                    animate={{ width: `${extractionProgress.total > 0 ? (extractionProgress.progress / extractionProgress.total) * 100 : 0}%` }}
+                    transition={{ duration: 0.4 }}
+                  />
+                </div>
+                <p className="trends-extracting-pct">
+                  {extractionProgress.progress} / {extractionProgress.total} papers
+                  ({extractionProgress.total > 0 ? Math.round((extractionProgress.progress / extractionProgress.total) * 100) : 0}%)
+                </p>
+              </div>
+            )}
+
+            {venueData && !venuesLoading && (
+              <>
+                {/* Stats */}
+                {venueStats && (
+                  <div className="trends-venue-stats">
+                    {[
+                      { val: venueStats.total_papers, label: 'Total Papers', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> },
+                      { val: venueStats.unique_venues, label: 'Unique Venues', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> },
+                      { val: venueStats.known_venues, label: 'Known', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> },
+                      { val: venueStats.unknown_venues, label: 'Unknown', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> },
+                    ].map((s, i) => (
+                      <motion.div key={i} className="trends-venue-stat" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}>
+                        <div className="tvs-icon">{s.icon}</div>
+                        <span className="tvs-val">{s.val}</span>
+                        <span className="tvs-label">{s.label}</span>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Venue chart */}
+                {venueData.chart_data && (
+                  <div className="trends-chart-card">
+                    <div className="trends-chart-header">
+                      <div>
+                        <h3 className="trends-chart-title">Publications per Year by Venue</h3>
+                        <p className="trends-chart-subtitle">Top venue publication timelines</p>
+                      </div>
+                    </div>
+                    <div className="trends-chart-body">
+                      <Line
+                        data={{
+                          labels: venueData.chart_data.labels || [],
+                          datasets: (venueData.chart_data.datasets || []).map((ds: any) => ({
+                            ...ds,
+                            tension: 0.4,
+                            pointRadius: 3,
+                            borderWidth: 2.5,
+                          })),
+                        }}
+                        options={chartOptions('Number of Publications')}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Top venues */}
+                {topVenues && topVenues.length > 0 && (
+                  <div className="trends-venue-ranking">
+                    <div className="trends-section-header">
+                      <h3>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        Top Venues
+                      </h3>
+                    </div>
+                    <div className="trends-venue-list-v2">
+                      {topVenues.map((v: any, i: number) => (
+                        <motion.div
+                          key={i}
+                          className="tvl2-item"
+                          initial={{ opacity: 0, x: -16 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: i * 0.04 }}
+                        >
+                          <span className="tvl2-rank" style={{ background: i < 3 ? BAR_COLORS[i] : undefined }}>
+                            {i + 1}
+                          </span>
+                          <span className="tvl2-name">{v.venue}</span>
+                          <div className="tvl2-bar-wrap">
+                            <motion.div
+                              className="tvl2-bar"
+                              initial={{ width: 0 }}
+                              animate={{ width: `${(v.count / topVenues[0].count) * 100}%` }}
+                              transition={{ duration: 0.6, delay: i * 0.04 }}
+                              style={{ background: BAR_COLORS[i % BAR_COLORS.length] }}
                             />
                           </div>
-                        ))}
-                      </div>
-                    )}
+                          <span className="tvl2-count">{v.count}</span>
+                        </motion.div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                    {/* Heatmap */}
-                    {venueTopicAnalysis.heatmap &&
-                      venueTopicAnalysis.heatmap.matrix &&
-                      venueTopicAnalysis.heatmap.matrix.length > 0 && (
+                {/* Venue-Topic Analysis */}
+                <div className="trends-chart-card">
+                  <div className="trends-chart-header">
+                    <div>
+                      <h3 className="trends-chart-title">Venue-Topic Specialization</h3>
+                      <p className="trends-chart-subtitle">Which venues focus on specific research topics</p>
+                    </div>
+                  </div>
+
+                  {venueTopicLoading && (
+                    <div style={{ textAlign: 'center', padding: '2rem' }}>
+                      <span className="spinner" style={{ margin: '0 auto' }} />
+                      <p style={{ marginTop: '1rem', color: '#94a3b8', fontSize: '.85rem' }}>Analyzing venue-topic relationships...</p>
+                    </div>
+                  )}
+
+                  {venueTopicAnalysis && !venueTopicLoading && (
+                    <div style={{ padding: '0 1.5rem 1.5rem' }}>
+                      {/* Insights */}
+                      {venueTopicAnalysis.insights && venueTopicAnalysis.insights.length > 0 && (
+                        <div className="trends-insights-grid">
+                          {venueTopicAnalysis.insights.map((ins: any, i: number) => (
+                            <motion.div key={i} className="trends-insight-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+                              <div className="tic-icon">{ins.icon}</div>
+                              <div className="tic-body">
+                                <span className="tic-title">{ins.title}</span>
+                                <span className="tic-text" dangerouslySetInnerHTML={{ __html: formatInsightText(ins.text) }} />
+                              </div>
+                            </motion.div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Heatmap */}
+                      {venueTopicAnalysis.heatmap?.matrix?.length > 0 && (
                         <div style={{ marginTop: '1.5rem' }}>
-                          <h4 style={{ marginBottom: '.75rem', display: 'flex', alignItems: 'center', gap: '.5rem' }}>
-                            Topic Distribution Heatmap
-                          </h4>
+                          <h4 className="trends-section-subhead">Topic Distribution Heatmap</h4>
                           <div className="heatmap-scroll">
                             <table className="heatmap-table">
                               <thead>
                                 <tr>
                                   <th className="heatmap-venue-header">Venue</th>
                                   {venueTopicAnalysis.heatmap.topics.map((t: string, ti: number) => (
-                                    <th key={ti} title={t}>
-                                      {t}
-                                    </th>
+                                    <th key={ti} title={t}>{t}</th>
                                   ))}
                                 </tr>
                               </thead>
                               <tbody>
                                 {venueTopicAnalysis.heatmap.matrix.map((row: number[], ri: number) => (
                                   <tr key={ri}>
-                                    <td
-                                      className="heatmap-venue-name"
-                                      title={venueTopicAnalysis.heatmap.venues[ri]}
-                                    >
+                                    <td className="heatmap-venue-name" title={venueTopicAnalysis.heatmap.venues[ri]}>
                                       {venueTopicAnalysis.heatmap.venues[ri]}
                                     </td>
                                     {row.map((val: number, ci: number) => {
                                       const c = heatmapColor(val);
                                       return (
                                         <td key={ci}>
-                                          <span
-                                            className="heatmap-cell"
-                                            style={{ background: c.bg, color: c.text }}
-                                          >
+                                          <span className="heatmap-cell" style={{ background: c.bg, color: c.text }}>
                                             {val > 0 ? `${val.toFixed(0)}%` : '-'}
                                           </span>
                                         </td>
@@ -716,77 +808,56 @@ export default function TrendsTab() {
                         </div>
                       )}
 
-                    {/* Venue specialization cards */}
-                    {venueTopicAnalysis.venue_topic_data &&
-                      venueTopicAnalysis.venue_topic_data.length > 0 && (
+                      {/* Venue specialization cards */}
+                      {venueTopicAnalysis.venue_topic_data?.length > 0 && (
                         <div style={{ marginTop: '1.5rem' }}>
-                          <h4
-                            style={{
-                              marginBottom: '.75rem',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '.5rem',
-                            }}
-                          >
-                            Venue Specializations
-                          </h4>
+                          <h4 className="trends-section-subhead">Venue Specializations</h4>
                           <div className="venue-cards-grid">
-                            {venueTopicAnalysis.venue_topic_data
-                              .slice(0, 8)
-                              .map((vd: any, i: number) => (
-                                <div key={i} className="venue-topic-card">
-                                  <div className="vtc-header">
-                                    <span className="vtc-name" title={vd.venue}>
-                                      {vd.display_name}
-                                    </span>
-                                    <span className="vtc-count">{vd.total_papers} papers</span>
-                                  </div>
-
-                                  {vd.primary_topic && (
-                                    <div className="vtc-primary">
-                                      <div className="vtc-primary-label">Primary Focus</div>
-                                      <div className="vtc-primary-row">
-                                        <span className="vtc-primary-topic">
-                                          {vd.primary_topic.topic}
-                                        </span>
-                                        <span className="vtc-primary-pct">
-                                          {vd.primary_topic.percentage}%
-                                        </span>
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  <div className="vtc-bars">
-                                    {vd.topic_breakdown.slice(0, 4).map((tb: any, bi: number) => (
-                                      <div key={bi} className="vtc-bar-row">
-                                        <span className="vtc-bar-label" title={tb.topic}>
-                                          {tb.topic}
-                                        </span>
-                                        <div className="vtc-bar-wrapper">
-                                          <div
-                                            className="vtc-bar-fill"
-                                            style={{
-                                              width: `${tb.percentage}%`,
-                                              background: BAR_COLORS[bi % BAR_COLORS.length],
-                                            }}
-                                          />
-                                        </div>
-                                        <span className="vtc-bar-val">{tb.percentage}%</span>
-                                      </div>
-                                    ))}
-                                  </div>
+                            {venueTopicAnalysis.venue_topic_data.slice(0, 8).map((vd: any, i: number) => (
+                              <motion.div key={i} className="venue-topic-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+                                <div className="vtc-header">
+                                  <span className="vtc-name" title={vd.venue}>{vd.display_name}</span>
+                                  <span className="vtc-count">{vd.total_papers} papers</span>
                                 </div>
-                              ))}
+                                {vd.primary_topic && (
+                                  <div className="vtc-primary">
+                                    <div className="vtc-primary-label">Primary Focus</div>
+                                    <div className="vtc-primary-row">
+                                      <span className="vtc-primary-topic">{vd.primary_topic.topic}</span>
+                                      <span className="vtc-primary-pct">{vd.primary_topic.percentage}%</span>
+                                    </div>
+                                  </div>
+                                )}
+                                <div className="vtc-bars">
+                                  {vd.topic_breakdown.slice(0, 4).map((tb: any, bi: number) => (
+                                    <div key={bi} className="vtc-bar-row">
+                                      <span className="vtc-bar-label" title={tb.topic}>{tb.topic}</span>
+                                      <div className="vtc-bar-wrapper">
+                                        <motion.div
+                                          className="vtc-bar-fill"
+                                          initial={{ width: 0 }}
+                                          animate={{ width: `${tb.percentage}%` }}
+                                          transition={{ duration: 0.5, delay: bi * 0.08 }}
+                                          style={{ background: BAR_COLORS[bi % BAR_COLORS.length] }}
+                                        />
+                                      </div>
+                                      <span className="vtc-bar-val">{tb.percentage}%</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            ))}
                           </div>
                         </div>
                       )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

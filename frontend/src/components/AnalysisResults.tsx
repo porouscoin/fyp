@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import type { AnalysisResult, Paper } from '@/lib/types';
 import { apiJsonPost } from '@/lib/api';
 import PaperList from './PaperList';
@@ -41,12 +42,26 @@ export default function AnalysisResults({
   return (
     <div>
       {/* Back button */}
-      <button className="btn btn-secondary" onClick={onBack} style={{ marginBottom: '1.5rem' }}>
+      <motion.button
+        className="btn btn-secondary"
+        onClick={onBack}
+        style={{ marginBottom: '1.5rem' }}
+        initial={{ opacity: 0, x: -12 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.3 }}
+        whileHover={{ x: -3 }}
+      >
         ← Back to Search
-      </button>
+      </motion.button>
 
       {/* Paper Info */}
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
+      <motion.div
+        className="card"
+        style={{ marginBottom: '1.5rem' }}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.05 }}
+      >
         <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '.5rem', lineHeight: 1.3 }}>{result.paper_title}</h2>
         <div className="paper-meta" style={{ marginBottom: '1rem' }}>
           {result.authors.join(', ')} · {result.published}
@@ -88,23 +103,32 @@ export default function AnalysisResults({
             </button>
           )}
         </div>
-      </div>
+      </motion.div>
 
-      {/* Section Tabs */}
-      <div className="sub-tabs">
-        <button className={`sub-tab ${activeSection === 'papers' ? 'active' : ''}`} onClick={() => setActiveSection('papers')}>
-          Similar Papers
+      {/* Section Navigation */}
+      <motion.div
+        className="section-nav"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, delay: 0.15 }}
+      >
+        <button className={`section-nav-btn ${activeSection === 'papers' ? 'active' : ''}`} onClick={() => setActiveSection('papers')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Similar Papers</span>
         </button>
-        <button className={`sub-tab ${activeSection === 'clusters' ? 'active' : ''}`} onClick={() => { setActiveSection('clusters'); loadMore(); }}>
-          Clusters
+        <button className={`section-nav-btn ${activeSection === 'clusters' ? 'active' : ''}`} onClick={() => { setActiveSection('clusters'); loadMore(); }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="19" r="2"/></svg>
+          <span>Clusters</span>
         </button>
-        <button className={`sub-tab ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => setActiveSection('graph')}>
-          Network
+        <button className={`section-nav-btn ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => setActiveSection('graph')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Network</span>
         </button>
-        <button className={`sub-tab ${activeSection === 'summary' ? 'active' : ''}`} onClick={() => setActiveSection('summary')}>
-          Summary
+        <button className={`section-nav-btn ${activeSection === 'summary' ? 'active' : ''}`} onClick={() => setActiveSection('summary')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+          <span>Summary</span>
         </button>
-      </div>
+      </motion.div>
 
       {/* Content */}
       {activeSection === 'papers' && (
