@@ -14,6 +14,9 @@ import arxiv
 import fitz  # PyMuPDF
 import requests
 
+from app_core.database import get_db_session
+from app_core.models import SummaryCache
+
 
 REQUESTS_PER_MINUTE = 30
 TOKENS_PER_MINUTE = 6000
@@ -615,6 +618,42 @@ class Summarizer:
             report("summary", "An ArXiv ID or PDF URL is required for summarisation.", True, 0.0)
             return {"success": False, "message": "An ArXiv ID or PDF URL is required."}
 
+        # Check DB cache first
+        db = get_db_session()
+        try:
+            db_cached = db.query(SummaryCache).filter_by(cache_key=cache_key).first()
+            if db_cached and datetime.now() < db_cached.expires_at:
+                cached_payload = dict(db_cached.summary_result)
+                cached_payload["success"] = True
+                cached_payload["cached"] = True
+                sections = cached_payload.get("sections", [])
+                total_sections = len(sections)
+                for index, section in enumerate(sections, start=1):
+                    section_index = int(section.get("index", index)) if isinstance(section, dict) else index
+                    report(
+                        "summary",
+                        f"Loaded cached summary for section {section_index}/{total_sections}: {section.get('title', 'Untitled')}",
+                        index == total_sections,
+                        100.0 if total_sections else None,
+                        {
+                            "section": {
+                                "index": section_index,
+                                "title": section.get("title"),
+                                "summary": section.get("summary", ""),
+                            }
+                        },
+                    )
+                return cached_payload
+            elif db_cached:
+                # Expired
+                db.delete(db_cached)
+                db.commit()
+        except Exception as exc:
+            print(f"⚠️ Error checking DB summary cache: {exc}")
+        finally:
+            db.close()
+
+        # Fall back to in-memory cache
         with self._lock:
             cached = self._cache.get(cache_key)
             if cached and datetime.now() - cached[0] < self._cache_ttl:
@@ -750,6 +789,26 @@ class Summarizer:
 
         with self._lock:
             self._cache[cache_key] = (datetime.now(), payload)
+
+        # Persist to DB
+        db = get_db_session()
+        try:
+            existing = db.query(SummaryCache).filter_by(cache_key=cache_key).first()
+            if existing:
+                existing.summary_result = payload
+                existing.expires_at = datetime.now() + self._cache_ttl
+            else:
+                db.add(SummaryCache(
+                    cache_key=cache_key,
+                    summary_result=payload,
+                    expires_at=datetime.now() + self._cache_ttl,
+                ))
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            print(f"⚠️ Error writing summary to DB cache: {exc}")
+        finally:
+            db.close()
 
         report("summary", "Section summarisation complete.", True, 100.0)
         return payload

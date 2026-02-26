@@ -1,6 +1,7 @@
 """FastAPI backend for resembl – Research Paper Similarity Analysis."""
 from __future__ import annotations
 
+import os
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,8 +32,9 @@ app.add_middleware(
 app_state = create_app_state()
 app.state.app_state = app_state
 
-# Mount static files (wordclouds etc.)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+# Mount static files if directory exists (wordclouds now stored in DB)
+if os.path.isdir("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Register routers
 app.include_router(analyze_router, prefix="/api")

@@ -98,7 +98,7 @@ export default function AnalysisResults({
         <button className={`sub-tab ${activeSection === 'clusters' ? 'active' : ''}`} onClick={() => { setActiveSection('clusters'); loadMore(); }}>
           Clusters
         </button>
-        <button className={`sub-tab ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => setActiveSection('graph')}>
+        <button className={`sub-tab ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => { setActiveSection('graph'); loadMore(); }}>
           Network
         </button>
         <button className={`sub-tab ${activeSection === 'summary' ? 'active' : ''}`} onClick={() => setActiveSection('summary')}>

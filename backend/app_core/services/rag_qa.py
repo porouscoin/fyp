@@ -13,6 +13,9 @@ import arxiv
 import fitz  # PyMuPDF
 import requests
 
+from app_core.database import get_db_session
+from app_core.models import PdfCache, ChunkCache
+
 
 # ── Rate-limit / chunking constants ──────────────────────────────────
 REQUESTS_PER_MINUTE = 30
@@ -118,26 +121,45 @@ class PaperQA:
         arxiv_id: Optional[str] = None,
         pdf_url: Optional[str] = None,
     ) -> str:
-        """Resolve a paper to a local file path, downloading if needed.
+        """Resolve a paper to a local temp file path, using DB cache.
 
-        Used by the PDF proxy endpoint.
+        Used by the PDF proxy endpoint. Writes a temp file for FileResponse.
         """
+        import tempfile
+
         resolved_url = pdf_url
         if resolved_url:
             resolved_url = str(resolved_url)
+            # Handle uploaded files stored in DB
             if resolved_url.startswith("/api/temp-pdf/"):
                 fname = os.path.basename(resolved_url)
-                local_path = os.path.abspath(os.path.join("temp_uploads", fname))
-                if os.path.exists(local_path):
-                    return local_path
+                db = get_db_session()
+                try:
+                    cached = db.query(PdfCache).filter_by(filename=fname).first()
+                    if cached:
+                        tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+                        tmp.write(cached.pdf_data)
+                        tmp.close()
+                        return tmp.name
+                finally:
+                    db.close()
                 raise FileNotFoundError(f"Uploaded PDF not found: {fname}")
 
-        # For arxiv or external URLs, download to a temp cache
+        # For arxiv or external URLs, check DB cache first
+        cache_key = None
         if not resolved_url and arxiv_id:
             clean_id = re.sub(r"v\d+$", "", arxiv_id.split("/")[-1].replace(".pdf", ""))
-            cache_path = os.path.join("temp_uploads", f"arxiv_{clean_id}.pdf")
-            if os.path.exists(cache_path):
-                return cache_path
+            cache_key = f"arxiv_{clean_id}.pdf"
+            db = get_db_session()
+            try:
+                cached = db.query(PdfCache).filter_by(filename=cache_key).first()
+                if cached:
+                    tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+                    tmp.write(cached.pdf_data)
+                    tmp.close()
+                    return tmp.name
+            finally:
+                db.close()
             search = arxiv.Search(id_list=[clean_id])
             results = list(search.results())
             if not results:
@@ -153,19 +175,41 @@ class PaperQA:
         if os.path.isabs(resolved_url) and os.path.exists(resolved_url):
             return resolved_url
 
-        # Download to cache
-        os.makedirs("temp_uploads", exist_ok=True)
-        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(resolved_url) or "paper")
-        cache_path = os.path.join("temp_uploads", f"proxy_{safe}.pdf")
-        if os.path.exists(cache_path):
-            return cache_path
+        # Download and cache in DB
+        if not cache_key:
+            safe = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(resolved_url) or "paper")
+            cache_key = f"proxy_{safe}.pdf"
+
+        db = get_db_session()
+        try:
+            cached = db.query(PdfCache).filter_by(filename=cache_key).first()
+            if cached:
+                tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+                tmp.write(cached.pdf_data)
+                tmp.close()
+                return tmp.name
+        finally:
+            db.close()
 
         print(f"🌐 Downloading PDF for proxy: {resolved_url}")
         resp = requests.get(resolved_url, timeout=60)
         resp.raise_for_status()
-        with open(cache_path, "wb") as f:
-            f.write(resp.content)
-        return cache_path
+        pdf_bytes = resp.content
+
+        # Store in DB
+        db = get_db_session()
+        try:
+            db.add(PdfCache(filename=cache_key, pdf_data=pdf_bytes, source_type="proxy"))
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+        tmp.write(pdf_bytes)
+        tmp.close()
+        return tmp.name
 
     # ── chunking & caching ────────────────────────────────────────────
     def _get_chunks(
@@ -175,10 +219,28 @@ class PaperQA:
         title: Optional[str],
     ) -> List[Dict[str, object]]:
         key = arxiv_id or pdf_url or ""
-        with self._cache_lock:
-            cached = self._chunk_cache.get(key)
+
+        # Check DB cache first
+        db = get_db_session()
+        try:
+            cached = db.query(ChunkCache).filter_by(paper_key=key).first()
             if cached:
-                ts, chunks = cached
+                if datetime.now() < cached.expires_at:
+                    return cached.chunks
+                else:
+                    # Expired – delete
+                    db.delete(cached)
+                    db.commit()
+        except Exception:
+            pass
+        finally:
+            db.close()
+
+        # Also check in-memory cache as fallback
+        with self._cache_lock:
+            mem_cached = self._chunk_cache.get(key)
+            if mem_cached:
+                ts, chunks = mem_cached
                 if datetime.now() - ts < timedelta(hours=CACHE_TTL_HOURS):
                     return chunks
 
@@ -188,11 +250,20 @@ class PaperQA:
             resolved_url = str(resolved_url)
             if resolved_url.startswith("/api/temp-pdf/"):
                 fname = os.path.basename(resolved_url)
-                local_path = os.path.abspath(os.path.join("temp_uploads", fname))
-                if os.path.exists(local_path):
-                    resolved_url = local_path
-                else:
-                    raise ValueError(f"Uploaded PDF not found: {fname}")
+                # Try to get from DB
+                db2 = get_db_session()
+                try:
+                    pdf_cached = db2.query(PdfCache).filter_by(filename=fname).first()
+                    if pdf_cached:
+                        import tempfile
+                        tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+                        tmp.write(pdf_cached.pdf_data)
+                        tmp.close()
+                        resolved_url = tmp.name
+                    else:
+                        raise ValueError(f"Uploaded PDF not found: {fname}")
+                finally:
+                    db2.close()
         if not resolved_url:
             clean_id = re.sub(r"v\d+$", "", (arxiv_id or "").split("/")[-1].replace(".pdf", ""))
             search = arxiv.Search(id_list=[clean_id])
@@ -206,6 +277,23 @@ class PaperQA:
         pages = self._download_and_extract_pages(str(resolved_url))
         chunks = self._chunk_pages(pages)
 
+        # Cache in DB
+        db = get_db_session()
+        try:
+            existing = db.query(ChunkCache).filter_by(paper_key=key).first()
+            expires = datetime.now() + timedelta(hours=CACHE_TTL_HOURS)
+            if existing:
+                existing.chunks = chunks
+                existing.expires_at = expires
+            else:
+                db.add(ChunkCache(paper_key=key, chunks=chunks, expires_at=expires))
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        # Also keep in memory
         with self._cache_lock:
             self._chunk_cache[key] = (datetime.now(), chunks)
 

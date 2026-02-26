@@ -1,6 +1,7 @@
 """Recommend and analyse similar papers."""
 from __future__ import annotations
 
+import io
 import os
 import re
 from typing import Dict, Tuple
@@ -8,6 +9,9 @@ from typing import Dict, Tuple
 import numpy as np
 import requests
 from sklearn.metrics.pairwise import cosine_similarity
+
+from app_core.database import get_db_session
+from app_core.models import PdfCache
 
 
 class Recommendation:
@@ -18,34 +22,65 @@ class Recommendation:
         self.embedding = embedding
         self.api_handler = api_handler
 
+    def _get_or_download_pdf(self, pdf_url: str, cache_key: str) -> bytes:
+        """Get PDF bytes from DB cache or download and cache."""
+        db = get_db_session()
+        try:
+            cached = db.query(PdfCache).filter_by(filename=cache_key).first()
+            if cached:
+                print(f"📂 Loaded PDF from database cache: {cache_key}")
+                return cached.pdf_data
+        finally:
+            db.close()
+
+        print(f"📥 Downloading PDF: {pdf_url}")
+        response = requests.get(pdf_url, timeout=45, stream=True)
+        content_length = response.headers.get("content-length")
+        if content_length and int(content_length) > 50 * 1024 * 1024:
+            raise ValueError(f"PDF too large ({int(content_length) / (1024 * 1024):.1f}MB)")
+
+        pdf_bytes = response.content
+
+        if len(pdf_bytes) > 50 * 1024 * 1024:
+            raise ValueError(f"Downloaded PDF too large ({len(pdf_bytes) / (1024 * 1024):.1f}MB)")
+
+        # Cache in DB
+        db = get_db_session()
+        try:
+            db.add(PdfCache(filename=cache_key, pdf_data=pdf_bytes, source_type="live"))
+            db.commit()
+            print(f"💾 Cached PDF in database: {cache_key}")
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        return pdf_bytes
+
     def process_new_paper(self, paper):
         """Download, clean, and embed a paper fetched from arXiv."""
         try:
-            os.makedirs("pdfs", exist_ok=True)
             paper_suffix = paper.entry_id.split("/")[-1]
-            pdf_filename = os.path.join("pdfs", f"new_paper_{paper_suffix}.pdf")
+            cache_key = f"new_paper_{paper_suffix}.pdf"
 
-            if not os.path.exists(pdf_filename):
-                print(f"📥 Downloading PDF: {paper.pdf_url}")
-                response = requests.get(paper.pdf_url, timeout=45, stream=True)
-                content_length = response.headers.get("content-length")
-                if content_length and int(content_length) > 50 * 1024 * 1024:
-                    print(f"⚠️ PDF too large ({int(content_length) / (1024 * 1024):.1f}MB), using abstract only")
-                    return self._process_paper_abstract_only(paper)
-
-                with open(pdf_filename, "wb") as handle:
-                    for chunk in response.iter_content(chunk_size=8192):
-                        if chunk:
-                            handle.write(chunk)
-
-            file_size = os.path.getsize(pdf_filename)
-            if file_size > 50 * 1024 * 1024:
-                print(f"⚠️ Downloaded PDF too large ({file_size / (1024 * 1024):.1f}MB), using abstract only")
-                os.remove(pdf_filename)
+            try:
+                pdf_bytes = self._get_or_download_pdf(paper.pdf_url, cache_key)
+            except ValueError as ve:
+                print(f"⚠️ {ve}, using abstract only")
                 return self._process_paper_abstract_only(paper)
 
-            print(f"📄 Extracting text from PDF ({file_size / (1024 * 1024):.1f}MB)")
-            raw_text = self.preprocessing.extract_text_pypdf(pdf_filename)
+            print(f"📄 Extracting text from PDF ({len(pdf_bytes) / (1024 * 1024):.1f}MB)")
+
+            # Write to temp file for text extraction then remove
+            import tempfile
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+                tmp.write(pdf_bytes)
+                tmp_path = tmp.name
+
+            try:
+                raw_text = self.preprocessing.extract_text_pypdf(tmp_path)
+            finally:
+                os.unlink(tmp_path)
 
             if not raw_text or len(raw_text.strip()) < 500:
                 print("⚠️ PDF text extraction failed or insufficient content, using abstract only")

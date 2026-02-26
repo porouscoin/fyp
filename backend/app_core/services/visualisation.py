@@ -9,25 +9,28 @@ from collections import Counter
 import matplotlib.pyplot as plt
 from wordcloud import WordCloud
 
+from app_core.database import get_db_session
+from app_core.models import WordcloudCache
+
 
 class Visualisation:
-    """Create and cache word clouds for cluster topics."""
+    """Create and cache word clouds for cluster topics (stored in PostgreSQL)."""
 
-    def generate_wordcloud_base64(self, lda_model, cluster_id: int):
-        wordcloud_dir = os.path.join("static", "wordclouds")
-        os.makedirs(wordcloud_dir, exist_ok=True)
-
-        filename = f"cluster_{cluster_id}_wordcloud.png"
-        filepath = os.path.join(wordcloud_dir, filename)
-
-        if os.path.exists(filepath):
-            try:
-                print(f"📂 Loading existing wordcloud for cluster {cluster_id} from {filepath}")
-                with open(filepath, "rb") as handle:
-                    img_data = handle.read()
-                    return base64.b64encode(img_data).decode("utf-8")
-            except Exception as exc:  # noqa: BLE001
-                print(f"⚠️ Error loading existing wordcloud: {exc}. Regenerating...")
+    def generate_wordcloud_base64(self, lda_model, cluster_id: int, analysis_type: str = "main"):
+        cluster_id = int(cluster_id)  # ensure native int (numpy.int32 breaks psycopg2)
+        # Check DB cache first
+        db = get_db_session()
+        try:
+            cached = db.query(WordcloudCache).filter_by(
+                cluster_id=cluster_id, analysis_type=analysis_type
+            ).first()
+            if cached:
+                print(f"📂 Loading existing wordcloud for cluster {cluster_id} from database")
+                return base64.b64encode(cached.image_data).decode("utf-8")
+        except Exception as exc:
+            print(f"⚠️ Error loading existing wordcloud from DB: {exc}")
+        finally:
+            db.close()
 
         if lda_model is None:
             return None
@@ -52,26 +55,46 @@ class Visualisation:
         plt.axis("off")
         plt.tight_layout()
 
-        plt.savefig(filepath, format="png", bbox_inches="tight", dpi=100)
-
         buffer = io.BytesIO()
         plt.savefig(buffer, format="png", bbox_inches="tight", dpi=100)
         plt.close()
 
         buffer.seek(0)
-        return base64.b64encode(buffer.getvalue()).decode("utf-8")
+        img_bytes = buffer.getvalue()
 
-    def clear_wordcloud_cache(self) -> None:
-        wordcloud_dir = os.path.join("static", "wordclouds")
-        if os.path.exists(wordcloud_dir):
-            for filename in os.listdir(wordcloud_dir):
-                if filename.endswith(".png"):
-                    filepath = os.path.join(wordcloud_dir, filename)
-                    try:
-                        os.remove(filepath)
-                        print(f"🗑️ Removed cached wordcloud: {filename}")
-                    except Exception as exc:  # noqa: BLE001
-                        print(f"⚠️ Error removing {filename}: {exc}")
-            print("🔄 Wordcloud cache cleared")
-        else:
-            print("📁 No wordcloud cache directory found")
+        # Save to DB
+        db = get_db_session()
+        try:
+            existing = db.query(WordcloudCache).filter_by(
+                cluster_id=cluster_id, analysis_type=analysis_type
+            ).first()
+            if existing:
+                existing.image_data = img_bytes
+            else:
+                db.add(WordcloudCache(
+                    cluster_id=cluster_id,
+                    analysis_type=analysis_type,
+                    image_data=img_bytes,
+                ))
+            db.commit()
+            print(f"💾 Saved wordcloud for cluster {cluster_id} to database")
+        except Exception as exc:
+            db.rollback()
+            print(f"⚠️ Error saving wordcloud to DB: {exc}")
+        finally:
+            db.close()
+
+        return base64.b64encode(img_bytes).decode("utf-8")
+
+    def clear_wordcloud_cache(self, analysis_type: str = "main") -> None:
+        """Delete all cached wordclouds of the given type from the database."""
+        db = get_db_session()
+        try:
+            deleted = db.query(WordcloudCache).filter_by(analysis_type=analysis_type).delete()
+            db.commit()
+            print(f"🗑️ Removed {deleted} cached wordclouds ({analysis_type}) from database")
+        except Exception as exc:
+            db.rollback()
+            print(f"⚠️ Error clearing wordcloud cache: {exc}")
+        finally:
+            db.close()
