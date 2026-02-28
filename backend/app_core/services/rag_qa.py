@@ -1,37 +1,76 @@
-"""RAG-based Question Answering for research papers using Groq API."""
+"""RAG-based Question Answering for research papers.
+
+Semantic retrieval  : BAAI/bge-base-en-v1.5 embeddings stored in pgvector
+LLM generation      : Llama 3.3 70B via Groq API
+"""
 from __future__ import annotations
 
 import io
 import os
 import re
 import time
+import tempfile
 import threading
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
+import numpy as np
 import arxiv
 import fitz  # PyMuPDF
 import requests
+from sentence_transformers import SentenceTransformer
 
 from app_core.database import get_db_session
-from app_core.models import PdfCache, ChunkCache
+from app_core.models import PdfCache, QAChunkEmbedding
 
 
-# ── Rate-limit / chunking constants ──────────────────────────────────
-REQUESTS_PER_MINUTE = 30
-TOKENS_PER_MINUTE = 14_000
-MAX_ANSWER_TOKENS = 1024
-SAFE_DELAY = 2.5
-BURST_DELAY = 4.0
-MAX_RETRIES = 5
-CHUNK_SIZE = 1500          # characters per chunk
-CHUNK_OVERLAP = 200        # overlap between adjacent chunks
-TOP_K_CHUNKS = 5           # chunks to include as context
-CACHE_TTL_HOURS = 6
+# ── Constants ─────────────────────────────────────────────────────────
+EMBEDDING_MODEL_NAME = "BAAI/bge-base-en-v1.5"   # 768-dim, best open retrieval model
+EMBEDDING_DIM        = 768
+EMBED_PREFIX         = "Represent this sentence: "
+
+REQUESTS_PER_MINUTE  = 30
+MAX_ANSWER_TOKENS    = 1024
+SAFE_DELAY           = 2.5
+BURST_DELAY          = 4.0
+MAX_RETRIES          = 5
+
+CHUNK_SIZE           = 1200   # characters per chunk (tuned for ~180 words)
+CHUNK_OVERLAP        = 200    # ~17 % overlap, prevents mid-sentence cuts
+TOP_K                = 6      # chunks sent as context to the LLM
+
+# ── System prompts per answer mode ────────────────────────────────────
+SYSTEM_PROMPTS = {
+    "concise": (
+        "You are a concise research assistant. "
+        "Answer the question directly and only based on the provided context.\n\n"
+        "Rules:\n"
+        "1. Answer in 3-5 sentences maximum.\n"
+        "2. Do NOT add sections like 'Introduction', 'Benefits', 'Conclusion', or any section not directly asked.\n"
+        "3. Only answer exactly what is asked - nothing more.\n"
+        "4. Use **bold** for key terms and model names.\n"
+        "5. Use a short bullet list ONLY if the question explicitly asks to list multiple things.\n"
+        "6. If the answer is not in the context, say: 'I don't have enough information to answer that.'\n"
+        "7. IMPORTANT: Cite your sources using [1], [2], etc. at the end of each claim. Only cite excerpts you actually used."
+    ),
+    "detailed": (
+        "You are an expert research assistant specializing in academic papers. "
+        "Answer questions strictly based on the provided context from research papers. "
+        "Structure your answers clearly using the following Markdown format:\n\n"
+        "- Use **bold** for key terms, model names, and important concepts.\n"
+        "- Use bullet points or numbered lists when listing multiple items, steps, or findings.\n"
+        "- Use ### headings to separate distinct sections if the answer covers multiple topics.\n"
+        "- Be precise, informative, and thorough.\n\n"
+        "IMPORTANT: Cite your sources using [1], [2], etc. at the end of each claim. "
+        "Only cite excerpts you actually used in your answer.\n\n"
+        "If the answer is not present in the context, respond with: "
+        "'**I don't have enough information to answer that** based on the provided paper.'"
+    ),
+}
 
 
 class _RateLimiter:
-    """Simple sliding-window rate limiter."""
+    """Simple sliding-window rate limiter for the Groq API."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -49,8 +88,9 @@ class _RateLimiter:
             self._timestamps.append(datetime.now())
 
 
+# ══════════════════════════════════════════════════════════════════════
 class PaperQA:
-    """Download a paper, chunk it, and answer questions with RAG."""
+    """Semantic RAG pipeline: embed chunks → pgvector → retrieve → Groq LLM."""
 
     def __init__(
         self,
@@ -62,11 +102,45 @@ class PaperQA:
         self.model = model
         self.endpoint = endpoint
         self._limiter = _RateLimiter()
-        # paper_key -> (timestamp, chunks)  where chunks = List[{text, page}]
-        self._chunk_cache: Dict[str, Tuple[datetime, List[Dict[str, object]]]] = {}
-        self._cache_lock = threading.Lock()
 
-    # ── public API ────────────────────────────────────────────────────
+        # Load the BGE embedding model once (lazy – only when PaperQA is first used)
+        self._embed_model: Optional[SentenceTransformer] = None
+        self._embed_lock = threading.Lock()
+
+    # ── lazy-load embedding model ─────────────────────────────────────
+    def _get_embed_model(self) -> SentenceTransformer:
+        if self._embed_model is None:
+            with self._embed_lock:
+                if self._embed_model is None:
+                    print(f"🔄 Loading QA embedding model: {EMBEDDING_MODEL_NAME} ...")
+                    self._embed_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
+                    print("✅ QA embedding model ready.")
+        return self._embed_model
+
+    # ── embedding helpers ─────────────────────────────────────────────
+    def _embed_texts(self, texts: List[str]) -> np.ndarray:
+        """Embed document chunks with BGE passage prefix."""
+        model = self._get_embed_model()
+        prefixed = [f"{EMBED_PREFIX}{t}" for t in texts]
+        return model.encode(
+            prefixed,
+            batch_size=64,
+            normalize_embeddings=True,
+            show_progress_bar=True,
+        )
+
+    def _embed_query(self, query: str) -> np.ndarray:
+        """Embed a single user query with BGE query prefix."""
+        model = self._get_embed_model()
+        vec = model.encode(
+            [f"{EMBED_PREFIX}{query}"],
+            normalize_embeddings=True,
+        )
+        return vec[0]  # shape (768,)
+
+    # ══════════════════════════════════════════════════════════════════
+    # PUBLIC API
+    # ══════════════════════════════════════════════════════════════════
     def ask(
         self,
         question: str,
@@ -74,8 +148,9 @@ class PaperQA:
         pdf_url: Optional[str] = None,
         title: Optional[str] = None,
         chat_history: Optional[List[Dict[str, str]]] = None,
+        mode: str = "concise",
     ) -> Dict[str, object]:
-        """Answer *question* about a paper identified by arxiv_id or pdf_url."""
+        """Answer *question* about a paper using semantic RAG retrieval."""
         if not self.api_key:
             return {"success": False, "answer": "Groq API key is not configured.", "sources": []}
 
@@ -83,54 +158,72 @@ class PaperQA:
         if not paper_key:
             return {"success": False, "answer": "An ArXiv ID or PDF URL is required.", "sources": []}
 
+        # Step 1 – ensure chunk embeddings exist in pgvector
         try:
-            chunks = self._get_chunks(arxiv_id, pdf_url, title)
+            self._ensure_embeddings(paper_key, arxiv_id, pdf_url, title)
         except Exception as exc:
             return {"success": False, "answer": f"Failed to load paper: {exc}", "sources": []}
 
-        if not chunks:
+        # Step 2 – semantic retrieval via pgvector cosine similarity
+        try:
+            relevant = self._retrieve(question, paper_key)
+        except Exception as exc:
+            return {"success": False, "answer": f"Retrieval error: {exc}", "sources": []}
+
+        if not relevant:
             return {"success": False, "answer": "Could not extract text from the paper.", "sources": []}
 
-        # Retrieve most relevant chunks (with page info)
-        relevant = self._retrieve(question, chunks)
-        context = "\n\n---\n\n".join(str(c["text"]) for c in relevant)
+        # Number each chunk so the LLM can cite [1], [2], etc.
+        context = "\n\n---\n\n".join(
+            f"[{i+1}] (Page {r['page']}):\n{r['text']}" for i, r in enumerate(relevant)
+        )
 
-        # Build sources for the frontend
-        sources = []
-        for c in relevant:
-            full_text = str(c["text"])
+        # Build all sources (indexed)
+        all_sources = []
+        for i, r in enumerate(relevant):
+            full_text = r["text"]
             snippet = full_text[:200].strip()
             if len(full_text) > 200:
                 snippet += "..."
-            sources.append({
+            all_sources.append({
                 "text": full_text,
-                "page": int(c["page"]),
+                "page": r["page"],
                 "snippet": snippet,
+                "score": round(r["score"], 4),
+                "index": i + 1,
             })
 
-        # Build messages
-        messages = self._build_messages(question, context, title, chat_history)
-
-        # Call Groq
+        # Step 3 – build prompt & call Groq LLM
+        messages = self._build_messages(question, context, title, chat_history, mode)
         result = self._call_llm(messages)
-        result["sources"] = sources
+
+        # Step 4 – parse which sources the LLM actually cited
+        answer = result.get("answer", "")
+        cited_indices = set(int(m) for m in re.findall(r"\[(\d+)\]", str(answer)))
+
+        # Only keep sources the LLM actually referenced
+        if cited_indices:
+            result["sources"] = [
+                s for s in all_sources if s["index"] in cited_indices
+            ]
+        else:
+            # Fallback: if LLM didn't cite any, show top 2 by score
+            result["sources"] = all_sources[:2]
+
         return result
 
+    # ══════════════════════════════════════════════════════════════════
+    # PDF PROXY  (unchanged API contract)
+    # ══════════════════════════════════════════════════════════════════
     def resolve_pdf_path(
         self,
         arxiv_id: Optional[str] = None,
         pdf_url: Optional[str] = None,
     ) -> str:
-        """Resolve a paper to a local temp file path, using DB cache.
-
-        Used by the PDF proxy endpoint. Writes a temp file for FileResponse.
-        """
-        import tempfile
-
+        """Resolve a paper to a local temp file path, using DB cache."""
         resolved_url = pdf_url
         if resolved_url:
             resolved_url = str(resolved_url)
-            # Handle uploaded files stored in DB
             if resolved_url.startswith("/api/temp-pdf/"):
                 fname = os.path.basename(resolved_url)
                 db = get_db_session()
@@ -145,7 +238,6 @@ class PaperQA:
                     db.close()
                 raise FileNotFoundError(f"Uploaded PDF not found: {fname}")
 
-        # For arxiv or external URLs, check DB cache first
         cache_key = None
         if not resolved_url and arxiv_id:
             clean_id = re.sub(r"v\d+$", "", arxiv_id.split("/")[-1].replace(".pdf", ""))
@@ -171,11 +263,9 @@ class PaperQA:
         if not resolved_url:
             raise ValueError("No PDF URL or ArXiv ID provided.")
 
-        # Check if local/absolute path
         if os.path.isabs(resolved_url) and os.path.exists(resolved_url):
             return resolved_url
 
-        # Download and cache in DB
         if not cache_key:
             safe = re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.basename(resolved_url) or "paper")
             cache_key = f"proxy_{safe}.pdf"
@@ -196,7 +286,6 @@ class PaperQA:
         resp.raise_for_status()
         pdf_bytes = resp.content
 
-        # Store in DB
         db = get_db_session()
         try:
             db.add(PdfCache(filename=cache_key, pdf_data=pdf_bytes, source_type="proxy"))
@@ -211,94 +300,140 @@ class PaperQA:
         tmp.close()
         return tmp.name
 
-    # ── chunking & caching ────────────────────────────────────────────
-    def _get_chunks(
+    # ══════════════════════════════════════════════════════════════════
+    # EMBEDDING PIPELINE  —  chunk → embed → store in pgvector
+    # ══════════════════════════════════════════════════════════════════
+    def _ensure_embeddings(
         self,
+        paper_key: str,
         arxiv_id: Optional[str],
         pdf_url: Optional[str],
         title: Optional[str],
-    ) -> List[Dict[str, object]]:
-        key = arxiv_id or pdf_url or ""
-
-        # Check DB cache first
+    ) -> None:
+        """If embeddings for *paper_key* are not in pgvector yet, create them."""
         db = get_db_session()
         try:
-            cached = db.query(ChunkCache).filter_by(paper_key=key).first()
-            if cached:
-                if datetime.now() < cached.expires_at:
-                    return cached.chunks
-                else:
-                    # Expired – delete
-                    db.delete(cached)
-                    db.commit()
-        except Exception:
-            pass
+            count = db.query(QAChunkEmbedding).filter_by(paper_key=paper_key).count()
+            if count > 0:
+                print(f"✅ Found {count} cached chunk embeddings for {paper_key}")
+                return
         finally:
             db.close()
 
-        # Also check in-memory cache as fallback
-        with self._cache_lock:
-            mem_cached = self._chunk_cache.get(key)
-            if mem_cached:
-                ts, chunks = mem_cached
-                if datetime.now() - ts < timedelta(hours=CACHE_TTL_HOURS):
-                    return chunks
+        # Need to build embeddings from scratch
+        print(f"📥 Building embeddings for paper: {paper_key}")
 
-        # Resolve PDF URL
-        resolved_url = pdf_url
-        if resolved_url:
-            resolved_url = str(resolved_url)
-            if resolved_url.startswith("/api/temp-pdf/"):
-                fname = os.path.basename(resolved_url)
-                # Try to get from DB
-                db2 = get_db_session()
+        # 1. Resolve PDF → page texts
+        resolved_url = self._resolve_pdf_url(arxiv_id, pdf_url)
+        pages = self._download_and_extract_pages(resolved_url)
+        if not pages:
+            raise ValueError("Could not extract any text from the paper PDF.")
+
+        # 2. Chunk
+        chunks = self._chunk_pages(pages)
+        if not chunks:
+            raise ValueError("Chunking produced zero chunks.")
+        print(f"📦 Created {len(chunks)} chunks from {len(pages)} pages")
+
+        # 3. Embed all chunks
+        texts = [c["text"] for c in chunks]
+        embeddings = self._embed_texts(texts)
+        print(f"✅ Embedded {len(embeddings)} chunks (dim={embeddings.shape[1]})")
+
+        # 4. Store in pgvector
+        db = get_db_session()
+        try:
+            rows = []
+            for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
+                rows.append(QAChunkEmbedding(
+                    paper_key=paper_key,
+                    chunk_index=idx,
+                    chunk_text=str(chunk["text"]),
+                    page=int(chunk["page"]),
+                    embedding=emb.tolist(),
+                ))
+            db.bulk_save_objects(rows)
+            db.commit()
+            print(f"✅ Stored {len(rows)} chunk embeddings in pgvector")
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def _resolve_pdf_url(
+        self,
+        arxiv_id: Optional[str],
+        pdf_url: Optional[str],
+    ) -> str:
+        """Turn arxiv_id / pdf_url into a downloadable URL or local path."""
+        resolved = pdf_url
+        if resolved:
+            resolved = str(resolved)
+            if resolved.startswith("/api/temp-pdf/"):
+                fname = os.path.basename(resolved)
+                db = get_db_session()
                 try:
-                    pdf_cached = db2.query(PdfCache).filter_by(filename=fname).first()
-                    if pdf_cached:
-                        import tempfile
+                    cached = db.query(PdfCache).filter_by(filename=fname).first()
+                    if cached:
                         tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-                        tmp.write(pdf_cached.pdf_data)
+                        tmp.write(cached.pdf_data)
                         tmp.close()
-                        resolved_url = tmp.name
-                    else:
-                        raise ValueError(f"Uploaded PDF not found: {fname}")
+                        return tmp.name
+                    raise ValueError(f"Uploaded PDF not found: {fname}")
                 finally:
-                    db2.close()
-        if not resolved_url:
-            clean_id = re.sub(r"v\d+$", "", (arxiv_id or "").split("/")[-1].replace(".pdf", ""))
+                    db.close()
+            return resolved
+
+        if arxiv_id:
+            clean_id = re.sub(r"v\d+$", "", arxiv_id.split("/")[-1].replace(".pdf", ""))
             search = arxiv.Search(id_list=[clean_id])
             results = list(search.results())
             if not results:
-                raise ValueError(f"No paper found for ID {clean_id}")
-            resolved_url = str(results[0].pdf_url)
-            if resolved_url.startswith("http://arxiv.org"):
-                resolved_url = resolved_url.replace("http://", "https://", 1)
+                raise ValueError(f"No paper found for arXiv ID {clean_id}")
+            url = str(results[0].pdf_url)
+            if url.startswith("http://arxiv.org"):
+                url = url.replace("http://", "https://", 1)
+            return url
 
-        pages = self._download_and_extract_pages(str(resolved_url))
-        chunks = self._chunk_pages(pages)
+        raise ValueError("No PDF URL or ArXiv ID provided.")
 
-        # Cache in DB
+    # ══════════════════════════════════════════════════════════════════
+    # SEMANTIC RETRIEVAL  —  pgvector cosine similarity
+    # ══════════════════════════════════════════════════════════════════
+    def _retrieve(
+        self,
+        question: str,
+        paper_key: str,
+        top_k: int = TOP_K,
+    ) -> List[Dict[str, object]]:
+        """Retrieve the top-k most semantically similar chunks from pgvector."""
+        query_vec = self._embed_query(question)
+
         db = get_db_session()
         try:
-            existing = db.query(ChunkCache).filter_by(paper_key=key).first()
-            expires = datetime.now() + timedelta(hours=CACHE_TTL_HOURS)
-            if existing:
-                existing.chunks = chunks
-                existing.expires_at = expires
-            else:
-                db.add(ChunkCache(paper_key=key, chunks=chunks, expires_at=expires))
-            db.commit()
-        except Exception:
-            db.rollback()
+            # pgvector cosine distance: <=>  (lower = more similar)
+            results = (
+                db.query(
+                    QAChunkEmbedding.chunk_text,
+                    QAChunkEmbedding.page,
+                    QAChunkEmbedding.embedding.cosine_distance(query_vec.tolist()).label("distance"),
+                )
+                .filter(QAChunkEmbedding.paper_key == paper_key)
+                .order_by("distance")
+                .limit(top_k)
+                .all()
+            )
+            return [
+                {"text": r.chunk_text, "page": r.page, "score": 1.0 - r.distance}
+                for r in results
+            ]
         finally:
             db.close()
 
-        # Also keep in memory
-        with self._cache_lock:
-            self._chunk_cache[key] = (datetime.now(), chunks)
-
-        return chunks
-
+    # ══════════════════════════════════════════════════════════════════
+    # PDF DOWNLOAD & CHUNKING
+    # ══════════════════════════════════════════════════════════════════
     def _download_and_extract_pages(self, url: str) -> List[Dict[str, object]]:
         """Download PDF and return list of {page: int, text: str}."""
         if os.path.isabs(url) and os.path.exists(url):
@@ -338,59 +473,50 @@ class PaperQA:
             while start < len(page_text):
                 end = start + CHUNK_SIZE
                 if end < len(page_text):
+                    # Try to break at a natural boundary
                     for sep in ["\n\n", "\n", ". ", " "]:
                         pos = page_text.rfind(sep, start + CHUNK_SIZE // 2, end + 100)
                         if pos != -1:
                             end = pos + len(sep)
                             break
                 chunk = page_text[start:end].strip()
-                if chunk:
+                if len(chunk) > 50:  # drop tiny leftover chunks
                     chunks.append({"text": chunk, "page": page_num})
                 start = end - CHUNK_OVERLAP
         return chunks
 
-    # ── simple keyword retrieval ──────────────────────────────────────
-    @staticmethod
-    def _retrieve(
-        question: str,
-        chunks: List[Dict[str, object]],
-        top_k: int = TOP_K_CHUNKS,
-    ) -> List[Dict[str, object]]:
-        """Rank chunks by keyword overlap with the question (TF-style)."""
-        q_tokens = set(re.findall(r"\w+", question.lower()))
-        scored: List[Tuple[float, int, Dict[str, object]]] = []
-        for idx, chunk in enumerate(chunks):
-            c_tokens = re.findall(r"\w+", str(chunk["text"]).lower())
-            if not c_tokens:
-                continue
-            overlap = sum(1 for t in c_tokens if t in q_tokens)
-            score = overlap / len(c_tokens)
-            scored.append((score, idx, chunk))
-        scored.sort(key=lambda x: (-x[0], x[1]))
-        return [s[2] for s in scored[:top_k]]
-
-    # ── prompt construction ───────────────────────────────────────────
+    # ══════════════════════════════════════════════════════════════════
+    # PROMPT CONSTRUCTION
+    # ══════════════════════════════════════════════════════════════════
     @staticmethod
     def _build_messages(
         question: str,
         context: str,
         title: Optional[str],
         chat_history: Optional[List[Dict[str, str]]],
+        mode: str = "concise",
     ) -> List[Dict[str, str]]:
         paper_ref = f' "{title}"' if title else ""
+
+        # Pick the system prompt based on mode
+        if mode in SYSTEM_PROMPTS:
+            system_prompt = SYSTEM_PROMPTS[mode]
+        else:
+            system_prompt = SYSTEM_PROMPTS["concise"]
+
+        # Append paper reference
         system_prompt = (
-            f"You are a research assistant answering questions about the paper{paper_ref}.\n"
-            "Use ONLY the provided excerpts to answer. If the excerpts do not contain "
-            "enough information, say so honestly.\n"
-            "Be concise and precise. Use bullet points or numbered lists when appropriate.\n"
-            "Cite specific details from the excerpts when possible."
+            f"{system_prompt}\n\nYou are answering about the paper{paper_ref}."
         )
 
         messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
 
         if chat_history:
             for turn in chat_history[-6:]:
-                messages.append({"role": turn.get("role", "user"), "content": turn.get("content", "")})
+                messages.append({
+                    "role": turn.get("role", "user"),
+                    "content": turn.get("content", ""),
+                })
 
         user_content = (
             f"Relevant excerpts from the paper:\n\n{context}\n\n"
@@ -399,7 +525,9 @@ class PaperQA:
         messages.append({"role": "user", "content": user_content})
         return messages
 
-    # ── LLM call ──────────────────────────────────────────────────────
+    # ══════════════════════════════════════════════════════════════════
+    # LLM CALL  —  Groq API
+    # ══════════════════════════════════════════════════════════════════
     def _call_llm(self, messages: List[Dict[str, str]]) -> Dict[str, object]:
         for attempt in range(MAX_RETRIES):
             self._limiter.wait_if_needed()
@@ -410,7 +538,7 @@ class PaperQA:
                         "model": self.model,
                         "messages": messages,
                         "max_tokens": MAX_ANSWER_TOKENS,
-                        "temperature": 0.3,
+                        "temperature": 0.1,   # low temp for factual RAG answers
                         "top_p": 0.9,
                     },
                     headers={

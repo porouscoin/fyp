@@ -17,6 +17,7 @@ class QARequest(BaseModel):
     pdf_url: Optional[str] = None
     title: Optional[str] = None
     chat_history: Optional[List[dict]] = None
+    mode: Optional[str] = "concise"
 
 
 @router.post("/paper-qa")
@@ -31,6 +32,7 @@ async def paper_qa(request: Request, body: QARequest):
         pdf_url=body.pdf_url,
         title=body.title,
         chat_history=body.chat_history,
+        mode=body.mode or "concise",
     )
     return result
 
