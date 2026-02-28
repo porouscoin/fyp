@@ -22,6 +22,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [mode, setMode] = useState<'concise' | 'detailed'>('concise');
 
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -56,26 +57,119 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   }, []);
 
   const highlightTextInPage = useCallback((pageNum: number, sources: QASource[]) => {
+    /**
+     * Concatenate + fuzzy-substring approach:
+     * 1. Collect all pdfjs <span>s on the page into one big string,
+     *    tracking the character offset range each span owns.
+     * 2. Normalize both the concatenated page text and each source text
+     *    (lowercase, collapse whitespace, strip non-alphanumeric except spaces).
+     * 3. Find the best fuzzy match position of the source text inside the
+     *    page text using an n-gram sliding window.
+     * 4. Map the matched character range back to the original spans and
+     *    highlight them.
+     */
+    const normalize = (s: string) =>
+      s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+    /**
+     * Build a set of word-level n-grams (shingles) from a string.
+     * Using 3-word shingles for good balance of precision and recall.
+     */
+    const buildShingles = (text: string, n = 3): Set<string> => {
+      const words = text.split(' ').filter(Boolean);
+      const shingles = new Set<string>();
+      for (let i = 0; i <= words.length - n; i++) {
+        shingles.add(words.slice(i, i + n).join(' '));
+      }
+      return shingles;
+    };
+
+    /**
+     * Compute Jaccard similarity between two shingle sets.
+     */
+    const jaccard = (a: Set<string>, b: Set<string>): number => {
+      let intersection = 0;
+      for (const s of a) if (b.has(s)) intersection++;
+      const union = a.size + b.size - intersection;
+      return union === 0 ? 0 : intersection / union;
+    };
+
     setTimeout(() => {
       const pageEl = pageRefs.current.get(pageNum);
       if (!pageEl) return;
+
+      // Remove old highlights — never replace DOM nodes
       pageEl.querySelectorAll('.qa-text-highlight').forEach((el) => {
-        const parent = el.parentNode;
-        if (parent) { parent.replaceChild(document.createTextNode(el.textContent || ''), el); parent.normalize(); }
+        el.classList.remove('qa-text-highlight');
       });
+
       const textLayer = pageEl.querySelector('.react-pdf__Page__textContent');
       if (!textLayer) return;
-      const spans = textLayer.querySelectorAll('span');
+      const spans = Array.from(textLayer.querySelectorAll('span'));
       const pageSources = sources.filter((s) => s.page === pageNum);
+      if (pageSources.length === 0 || spans.length === 0) return;
+
+      // Step 1: Build concatenated page text with offset-to-span mapping
+      interface SpanRange { span: HTMLSpanElement; start: number; end: number; }
+      const spanRanges: SpanRange[] = [];
+      let concat = '';
+      for (const span of spans) {
+        const raw = span.textContent || '';
+        if (!raw.trim()) continue;
+        const start = concat.length;
+        concat += raw + ' ';
+        spanRanges.push({ span, start, end: concat.length });
+      }
+
+      const normalizedPage = normalize(concat);
+      const pageWords = normalizedPage.split(' ').filter(Boolean);
+
+      // For each source chunk, find its best matching region in the page
       for (const source of pageSources) {
-        const words = source.text.split(/\s+/).filter((w) => w.length > 2);
-        const phrases: string[] = [];
-        for (let i = 0; i < words.length - 4; i += 8) phrases.push(words.slice(i, i + 5).join(' ').toLowerCase());
-        spans.forEach((span) => {
-          const spanText = (span.textContent || '').toLowerCase();
-          if (spanText.length < 3) return;
-          for (const phrase of phrases) { if (spanText.includes(phrase.slice(0, 20))) { span.classList.add('qa-text-highlight'); break; } }
-        });
+        const normalizedSource = normalize(source.text);
+        const sourceShingles = buildShingles(normalizedSource, 3);
+        if (sourceShingles.size === 0) continue;
+
+        // Sliding window: use a window roughly the size of the source text
+        // (in word count), slide across the page words, find the best Jaccard
+        const sourceWordCount = normalizedSource.split(' ').filter(Boolean).length;
+        const windowSize = Math.min(sourceWordCount, pageWords.length);
+        if (windowSize === 0) continue;
+
+        let bestScore = 0;
+        let bestStart = 0;
+        let bestEnd = 0;
+
+        // Build initial window
+        for (let i = 0; i <= pageWords.length - windowSize; i++) {
+          const windowText = pageWords.slice(i, i + windowSize).join(' ');
+          const windowShingles = buildShingles(windowText, 3);
+          const score = jaccard(sourceShingles, windowShingles);
+          if (score > bestScore) {
+            bestScore = score;
+            // Map word index back to character index in normalizedPage
+            const before = pageWords.slice(0, i).join(' ');
+            bestStart = before.length > 0 ? before.length + 1 : 0;
+            bestEnd = bestStart + windowText.length;
+          }
+        }
+
+        // Threshold: only highlight if the match quality is reasonable
+        if (bestScore < 0.08) continue;
+
+        // Map character range in normalizedPage back to character range in
+        // the original (un-normalized) concat string.
+        // Since normalization preserves rough proportions, scale linearly.
+        const ratio = concat.length / (normalizedPage.length || 1);
+        const matchStartOrig = Math.floor(bestStart * ratio);
+        const matchEndOrig = Math.ceil(bestEnd * ratio);
+
+        // Highlight all spans that overlap with the matched region
+        for (const sr of spanRanges) {
+          if (sr.end > matchStartOrig && sr.start < matchEndOrig) {
+            sr.span.classList.add('qa-text-highlight');
+          }
+        }
       }
     }, 300);
   }, []);
@@ -90,7 +184,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
     setError('');
     try {
       const res = await apiJsonPost<QAResult>('/paper-qa', {
-        question, arxiv_id: arxivId, pdf_url: pdfUrl, title,
+        question, arxiv_id: arxivId, pdf_url: pdfUrl, title, mode,
         chat_history: messages.map((m) => ({ role: m.role, content: m.content })),
       });
       if (res.success) {
@@ -108,7 +202,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
       } else { setError(res.answer || 'Failed to get answer.'); }
     } catch { setError('Connection error. Please try again.'); }
     finally { setLoading(false); setTimeout(() => inputRef.current?.focus(), 50); }
-  }, [input, loading, arxivId, pdfUrl, title, messages, scrollToPage, highlightTextInPage]);
+  }, [input, loading, arxivId, pdfUrl, title, messages, mode, scrollToPage, highlightTextInPage]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleAsk(); } };
   const onDocumentLoadSuccess = ({ numPages: n }: { numPages: number }) => { setNumPages(n); setPdfError(''); };
@@ -229,6 +323,22 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
             <div>
               <h3 className="qa-chat-header-title">Ask Questions</h3>
               <p className="qa-chat-header-sub">AI-powered Q&A with source citations</p>
+              <div className="qa-mode-toggle">
+                <button
+                  className={`qa-mode-btn ${mode === 'concise' ? 'active' : ''}`}
+                  onClick={() => setMode('concise')}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h6"/></svg>
+                  Concise
+                </button>
+                <button
+                  className={`qa-mode-btn ${mode === 'detailed' ? 'active' : ''}`}
+                  onClick={() => setMode('detailed')}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                  Detailed
+                </button>
+              </div>
             </div>
           </div>
 
@@ -291,6 +401,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                             }}
                           >
                             <span className="qa-source-page">p.{src.page}</span>
+                            {src.score != null && <span className="qa-source-score">{Math.round(src.score * 100)}%</span>}
                             <span className="qa-source-snippet">{src.snippet}</span>
                           </button>
                         ))}

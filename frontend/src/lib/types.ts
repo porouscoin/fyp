@@ -86,6 +86,7 @@ export interface QASource {
   text: string;
   page: number;
   snippet: string;
+  score?: number;
 }
 
 export interface QAResult {

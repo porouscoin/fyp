@@ -100,6 +100,20 @@ class ChunkCache(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
 
 
+class QAChunkEmbedding(Base):
+    """Chunk embeddings for semantic RAG retrieval (bge-base-en-v1.5 → 768 dims)."""
+
+    __tablename__ = "qa_chunk_embeddings"
+
+    id = Column(Integer, primary_key=True)
+    paper_key = Column(Text, nullable=False, index=True)   # arxiv_id or pdf_url
+    chunk_index = Column(Integer, nullable=False)
+    chunk_text = Column(Text, nullable=False)
+    page = Column(Integer, nullable=False)
+    embedding = Column(Vector(768), nullable=False)         # BAAI/bge-base-en-v1.5
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class PdfCache(Base):
     """Cached PDF binary data – replaces pdfs/ and temp_uploads/ directories."""
 

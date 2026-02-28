@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import type { ClusterData } from '@/lib/types';
 import { apiJsonPost } from '@/lib/api';
 import NetworkGraph from './NetworkGraph';
@@ -39,11 +39,11 @@ export default function NetworkTab({
   }, [assignedCluster, onWordcloudsLoaded]);
 
   // Load wordclouds on first render
-  useEffect(() => { loadMore(); }, [loadMore]);
+  useState(() => { loadMore(); });
 
-  const handleClusterClick = useCallback((clusterId: string) => {
+  const handleClusterClick = (clusterId: string, _base64: string) => {
     setSelectedCluster((prev) => (prev === clusterId ? null : clusterId));
-  }, []);
+  };
 
   const sorted = [...clusterData].sort((a, b) => b.similarity - a.similarity);
   const selectedData = sorted.find((c) => String(c.cluster_id) === selectedCluster);
@@ -64,7 +64,7 @@ export default function NetworkTab({
       />
 
       {/* Wordcloud display when a cluster is selected */}
-      {selectedCluster && (
+      {selectedCluster && localWordclouds[selectedCluster] && (
         <div className="card" style={{ marginTop: '1rem', animation: 'fadeIn .25s ease' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem' }}>
@@ -98,23 +98,17 @@ export default function NetworkTab({
             </div>
           )}
 
-          {localWordclouds[selectedCluster] ? (
-            <img
-              src={`data:image/png;base64,${localWordclouds[selectedCluster]}`}
-              alt={`Wordcloud for ${selectedTopic}`}
-              style={{
-                width: '100%',
-                maxWidth: '700px',
-                borderRadius: 'var(--radius-sm)',
-                display: 'block',
-                margin: '0 auto',
-              }}
-            />
-          ) : (
-            <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-              Loading wordcloud...
-            </p>
-          )}
+          <img
+            src={`data:image/png;base64,${localWordclouds[selectedCluster]}`}
+            alt={`Wordcloud for ${selectedTopic}`}
+            style={{
+              width: '100%',
+              maxWidth: '700px',
+              borderRadius: 'var(--radius-sm)',
+              display: 'block',
+              margin: '0 auto',
+            }}
+          />
         </div>
       )}
     </div>
