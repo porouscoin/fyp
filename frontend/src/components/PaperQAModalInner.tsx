@@ -5,6 +5,7 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { motion, AnimatePresence } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
 import { apiJsonPost } from '@/lib/api';
 import type { QAMessage, QAResult, QASource } from '@/lib/types';
 
@@ -56,6 +57,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
     setEmbeddingsLoading(true);
     setEmbeddingsReady(false);
     setError('');
@@ -73,17 +75,18 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
           setEmbeddingsReady(true);
           setEmbeddingsLoading(false);
         } else if (res.status === 'processing') {
-          // Still working — poll again in 3 seconds
-          timer = setTimeout(poll, 3000);
+          // Progressive backoff: 4s → 6s → 8s → cap at 10s
+          attempt++;
+          const delay = Math.min(4000 + (attempt - 1) * 2000, 10000);
+          timer = setTimeout(poll, delay);
         } else {
-          // error
           setError(res.error || 'Failed to prepare paper embeddings.');
           setEmbeddingsLoading(false);
         }
       } catch {
         if (!cancelled) {
-          // Network error — retry after a short delay (server may be busy)
-          timer = setTimeout(poll, 4000);
+          // Network error — retry after a short delay
+          timer = setTimeout(poll, 5000);
         }
       }
     };
@@ -427,7 +430,13 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                   </div>
                   <div className="qa-message-body">
                     <div className="qa-message-label">{msg.role === 'user' ? 'You' : 'AI Assistant'}</div>
-                    <div className="qa-message-content">{msg.content}</div>
+                    <div className="qa-message-content">
+                      {msg.role === 'assistant' ? (
+                        <div className="qa-markdown"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
+                      ) : (
+                        msg.content
+                      )}
+                    </div>
 
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="qa-sources">

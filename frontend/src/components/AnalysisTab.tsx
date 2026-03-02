@@ -35,14 +35,16 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [analysisMode, setAnalysisMode] = useState<'arxiv' | 'pdf'>('arxiv');
   const [isProcessing, setIsProcessing] = useState(false);
   const [summarizePaper, setSummarizePaper] = useState<Paper | null>(null);
   const [qaPaper, setQaPaper] = useState<Paper | null>(null);
 
   const isReady = status?.status === 'ready';
 
-  const handleAnalysisStart = (sid: string) => {
+  const handleAnalysisStart = (sid: string, aMode: 'arxiv' | 'pdf' = 'arxiv') => {
     setSessionId(sid);
+    setAnalysisMode(aMode);
     setIsProcessing(true);
     setAnalysisResult(null);
   };
@@ -160,7 +162,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
             <motion.div key="upload" {...fadeSlide}>
               <PdfUpload
                 disabled={!isReady || isProcessing}
-                onStart={handleAnalysisStart}
+                onStart={(sid) => handleAnalysisStart(sid, 'pdf')}
                 onComplete={handleAnalysisComplete}
               />
             </motion.div>
@@ -186,7 +188,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
             exit={{ opacity: 0, y: -8, height: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <ProgressTracker sessionId={sessionId} />
+            <ProgressTracker sessionId={sessionId} mode={analysisMode} />
           </motion.div>
         )}
       </AnimatePresence>

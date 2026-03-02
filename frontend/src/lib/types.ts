@@ -68,6 +68,7 @@ export interface ProgressEvent {
 export interface SectionSummary {
   title: string;
   summary: string;
+  index?: number;
 }
 
 export interface SummarizeResult {

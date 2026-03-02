@@ -17,7 +17,7 @@ router = APIRouter(tags=["analysis"])
 
 
 @router.post("/analyze")
-async def analyze_paper(
+def analyze_paper(
     request: Request,
     paper_url: str = Form(""),
     session_id: str = Form(""),
@@ -49,25 +49,30 @@ async def analyze_paper(
         print(f"🔄 Analyzing paper: {paper_url}")
         start_time = time.time()
 
-        state.progress.send(session_id, "fetch", "Fetching paper from arXiv...")
+        # ── Step 1: Fetch metadata ──────────────────────────────────────────
+        state.progress.send(session_id, "fetch", "Looking up the paper on arXiv...", progress=0)
         new_paper = api_handler.fetch_new_paper(paper_url)
         if not new_paper:
             state.progress.send(session_id, "error", "Failed to fetch paper")
             return {"error": "Failed to fetch paper. Please check the URL."}
-        state.progress.send(session_id, "fetch", "Paper fetched successfully", completed=True)
+        state.progress.send(session_id, "fetch", "Paper found!", completed=True, progress=10)
+        time.sleep(1)
 
-        state.progress.send(session_id, "process", "Downloading and processing paper content...")
-        new_paper_data = recommendation.process_new_paper(new_paper)
+        # ── Steps 2-4: Download, extract, embed (reported by recommendation) ──
+        def progress_cb(step, message, completed, pct):
+            state.progress.send(session_id, step, message, completed=completed, progress=pct)
+
+        state.progress.send(session_id, "download", "Downloading the paper...", progress=11)
+        new_paper_data = recommendation.process_new_paper(new_paper, progress_cb=progress_cb)
         if not new_paper_data:
             state.progress.send(session_id, "error", "Failed to process paper")
             return {"error": "Failed to process paper."}
-        state.progress.send(session_id, "process", "Paper content processed and embeddings created", completed=True)
 
-        state.progress.send(session_id, "cluster", "Analyzing similarity with research clusters...")
+        # ── Step 5: Find related papers (cluster + similarity) ─────────────
+        state.progress.send(session_id, "similar", "Searching for related papers...", progress=56)
         cluster_similarities, most_similar_cluster = recommendation.analyze_paper_cluster_similarity(new_paper_data, df, kmeans)
-        state.progress.send(session_id, "cluster", "Cluster analysis completed", completed=True)
 
-        state.progress.send(session_id, "similar", "Finding most similar papers...")
+        # Rank similar papers within the cluster
         cluster_info = cluster_similarities[most_similar_cluster]
         cluster_papers = cluster_info["papers"]
         similarities = cluster_info["similarities"]
@@ -109,9 +114,11 @@ async def analyze_paper(
                 "arxiv_id": arxiv_id,
             })
 
-        state.progress.send(session_id, "similar", f"Found {len(top_papers)} similar papers", completed=True)
+        state.progress.send(session_id, "similar", f"Found {len(top_papers)} related papers", completed=True, progress=75)
+        time.sleep(1)
 
-        state.progress.send(session_id, "visualizations", "Generating word clouds and visualizations...")
+        # ── Step 7: Visualizations ──────────────────────────────────────────
+        state.progress.send(session_id, "visualizations", "Building visualizations...", progress=76)
         wordclouds = {}
         saved_topics = topic_model.load_saved_cluster_topics()
         processed_topics = {}
@@ -145,9 +152,11 @@ async def analyze_paper(
             if existing_wc:
                 wordclouds[str(cluster_id)] = existing_wc
 
-        state.progress.send(session_id, "visualizations", "Visualizations generated", completed=True)
+        state.progress.send(session_id, "visualizations", "Visualizations ready", completed=True, progress=90)
+        time.sleep(1)
 
-        state.progress.send(session_id, "finalize", "Preparing final results...")
+        # ── Step 8: Finalize ────────────────────────────────────────────────
+        state.progress.send(session_id, "finalize", "Wrapping up...", progress=91)
         cluster_data = []
         cluster_topics = {}
 
@@ -192,7 +201,7 @@ async def analyze_paper(
         processing_time = time.time() - start_time
         print(f"⚡ Analysis completed in {processing_time:.2f} seconds!")
 
-        state.progress.send(session_id, "finalize", "Analysis completed successfully!", completed=True)
+        state.progress.send(session_id, "finalize", "All done!", completed=True, progress=100)
         state.progress.send(session_id, "complete", "Ready to display results", completed=True)
         return result
     except Exception as exc:
@@ -201,7 +210,7 @@ async def analyze_paper(
 
 
 @router.post("/analyze-pdf")
-async def analyze_pdf_upload(
+def analyze_pdf_upload(
     request: Request,
     pdf_file: UploadFile = File(...),
     session_id: str = Form(""),
@@ -228,10 +237,11 @@ async def analyze_pdf_upload(
         print(f"🔄 Analyzing uploaded PDF: {pdf_file.filename}")
         start_time = time.time()
 
-        state.progress.send(session_id, "upload", "Uploading and saving PDF file...")
+        # ── Step 1: Upload ──────────────────────────────────────────────────
+        state.progress.send(session_id, "upload", "Saving your file...", progress=0)
         safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", pdf_file.filename)
         temp_basename = f"upload_{int(time.time())}_{safe_name}"
-        content = await pdf_file.read()
+        content = pdf_file.file.read()
 
         # Save PDF to database
         db = get_db_session()
@@ -250,23 +260,26 @@ async def analyze_pdf_upload(
             f.write(content)
 
         pdf_access_url = f"/api/temp-pdf/{temp_basename}"
-        state.progress.send(session_id, "upload", "PDF uploaded successfully", completed=True)
+        state.progress.send(session_id, "upload", "File uploaded", completed=True, progress=8)
+        time.sleep(1)
 
-        state.progress.send(session_id, "extract", "Extracting text from PDF...")
+        # ── Step 2: Extract text ────────────────────────────────────────────
+        state.progress.send(session_id, "extract", "Reading the content of your paper...", progress=9)
         raw_text = preprocessing.extract_text_pypdf(temp_filename)
         if not raw_text or len(raw_text.strip()) < 100:
             state.progress.send(session_id, "error", "Could not extract sufficient text from PDF")
             return {"error": "Could not extract sufficient text from PDF."}
-        state.progress.send(session_id, "extract", "Text extracted successfully", completed=True)
-
-        state.progress.send(session_id, "process", "Processing and cleaning text...")
         preprocessed_text = preprocessing.advanced_preprocessing_simple(raw_text)
+        state.progress.send(session_id, "extract", "Content ready", completed=True, progress=30)
+
+        # ── Step 3: Generate embeddings ─────────────────────────────────────
         chunks = preprocessing.create_semantic_chunks_simple(preprocessed_text, max_tokens=400)
         if not chunks:
             chunks = [preprocessed_text[:2000]]
-
+        state.progress.send(session_id, "embed", "Understanding the paper...", progress=31)
         weighted_embed = embedding.generate_embedding(chunks)
-        state.progress.send(session_id, "process", "Text processing completed", completed=True)
+        state.progress.send(session_id, "embed", "Paper understood", completed=True, progress=50)
+        time.sleep(1)
 
         new_paper_data = {
             "title": pdf_file.filename.replace(".pdf", ""),
@@ -277,11 +290,10 @@ async def analyze_pdf_upload(
             "pdf_url": pdf_access_url,
         }
 
-        state.progress.send(session_id, "cluster", "Analyzing similarity with research clusters...")
+        # ── Step 4-5: Find related papers (cluster + similarity) ────────────
+        state.progress.send(session_id, "similar", "Searching for related papers...", progress=51)
         cluster_similarities, most_similar_cluster = state.recommendation.analyze_paper_cluster_similarity(new_paper_data, df, kmeans)
-        state.progress.send(session_id, "cluster", "Cluster analysis completed", completed=True)
 
-        state.progress.send(session_id, "similar", "Finding most similar papers...")
         similar_cluster_papers = cluster_similarities[most_similar_cluster]["papers"]
         similarities = cluster_similarities[most_similar_cluster]["similarities"]
 
@@ -323,9 +335,11 @@ async def analyze_pdf_upload(
                 "arxiv_id": arxiv_id,
             })
 
-        state.progress.send(session_id, "similar", f"Found {len(top_papers)} similar papers", completed=True)
+        state.progress.send(session_id, "similar", f"Found {len(top_papers)} related papers", completed=True, progress=72)
+        time.sleep(1)
 
-        state.progress.send(session_id, "visualizations", "Generating word clouds and visualizations...")
+        # ── Step 6: Visualizations ──────────────────────────────────────────
+        state.progress.send(session_id, "visualizations", "Building visualizations...", progress=73)
         wordclouds = {}
         saved_topics = topic_model.load_saved_cluster_topics()
         processed_topics = {}
@@ -359,6 +373,7 @@ async def analyze_pdf_upload(
             if existing_wc:
                 wordclouds[str(cluster_id)] = existing_wc
 
+        # ── Step 7: Finalize ────────────────────────────────────────────────
         cluster_data = []
         cluster_topics = {}
         for cluster_id, c_info in cluster_similarities.items():
@@ -390,13 +405,14 @@ async def analyze_pdf_upload(
         }
 
         result = convert_numpy_types(result)
-        state.progress.send(session_id, "visualizations", "Visualizations generated", completed=True)
-        state.progress.send(session_id, "finalize", "Preparing final results...")
+        state.progress.send(session_id, "visualizations", "Visualizations ready", completed=True, progress=90)
+        time.sleep(1)
+        state.progress.send(session_id, "finalize", "Wrapping up...", progress=91)
 
         processing_time = time.time() - start_time
         print(f"⚡ PDF Analysis completed in {processing_time:.2f} seconds!")
 
-        state.progress.send(session_id, "finalize", "Analysis completed successfully!", completed=True)
+        state.progress.send(session_id, "finalize", "All done!", completed=True, progress=100)
         state.progress.send(session_id, "complete", "Ready to display results", completed=True)
         return result
 

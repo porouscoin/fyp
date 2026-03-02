@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import time
 from typing import Dict, Tuple
 
 import numpy as np
@@ -57,19 +58,37 @@ class Recommendation:
 
         return pdf_bytes
 
-    def process_new_paper(self, paper):
-        """Download, clean, and embed a paper fetched from arXiv."""
+    def process_new_paper(self, paper, progress_cb=None):
+        """Download, clean, and embed a paper fetched from arXiv.
+
+        Args:
+            paper: arxiv paper object.
+            progress_cb: optional callable(step, message, completed, progress_pct)
+        """
+        def _cb(step, message, completed, pct):
+            if progress_cb:
+                progress_cb(step, message, completed, pct)
+            if completed:
+                time.sleep(1)
+
         try:
             paper_suffix = paper.entry_id.split("/")[-1]
             cache_key = f"new_paper_{paper_suffix}.pdf"
 
+            _cb("download", "Downloading the paper...", False, 11)
             try:
                 pdf_bytes = self._get_or_download_pdf(paper.pdf_url, cache_key)
             except ValueError as ve:
                 print(f"⚠️ {ve}, using abstract only")
-                return self._process_paper_abstract_only(paper)
+                _cb("download", "Using summary instead", True, 28)
+                _cb("embed", "Understanding the paper...", False, 43)
+                result = self._process_paper_abstract_only(paper)
+                _cb("embed", "Paper understood", True, 55)
+                return result
+            _cb("download", "Paper downloaded", True, 28)
 
             print(f"📄 Extracting text from PDF ({len(pdf_bytes) / (1024 * 1024):.1f}MB)")
+            _cb("extract", "Reading the content...", False, 29)
 
             # Write to temp file for text extraction then remove
             import tempfile
@@ -84,7 +103,11 @@ class Recommendation:
 
             if not raw_text or len(raw_text.strip()) < 500:
                 print("⚠️ PDF text extraction failed or insufficient content, using abstract only")
-                return self._process_paper_abstract_only(paper)
+                _cb("extract", "Using summary instead", True, 42)
+                _cb("embed", "Understanding the paper...", False, 43)
+                result = self._process_paper_abstract_only(paper)
+                _cb("embed", "Paper understood", True, 55)
+                return result
 
             if len(raw_text) > 500000:
                 print(f"⚠️ Text very large ({len(raw_text) / 1000:.1f}KB), truncating to first 200KB")
@@ -92,6 +115,7 @@ class Recommendation:
 
             print(f"🔤 Processing {len(raw_text) / 1000:.1f}KB of text")
             preprocessed_text = self.preprocessing.advanced_preprocessing_simple(raw_text)
+            _cb("extract", "Content ready", True, 42)
 
             max_chunks = 20 if len(preprocessed_text) > 100000 else 50
             chunks = self.preprocessing.create_semantic_chunks_simple(preprocessed_text, max_tokens=800)
@@ -104,7 +128,9 @@ class Recommendation:
                 print(f"📊 Reduced to {len(chunks)} representative chunks for efficiency")
 
             print(f"🧠 Generating embeddings for {len(chunks)} chunks")
+            _cb("embed", "Understanding the paper...", False, 43)
             weighted_embed = self.embedding.generate_embedding(chunks)
+            _cb("embed", "Paper understood", True, 55)
 
             return {
                 "title": paper.title,

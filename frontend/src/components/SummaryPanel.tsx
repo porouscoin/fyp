@@ -18,51 +18,72 @@ export default function SummaryPanel({
   const [statusMsg, setStatusMsg] = useState('');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
+  const [isComplete, setIsComplete] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const handleSummarize = useCallback(() => {
-    setLoading(true);
-    setError('');
-    setSections([]);
-    setStatusMsg('Starting summarisation...');
-    setProgress(0);
+  const handleStop = useCallback(() => {
+    abortRef.current?.abort();
+    setLoading(false);
+    setStatusMsg('');
+  }, []);
 
-    abortRef.current = apiStreamPost(
-      '/summarize-sections-stream',
-      {
-        arxiv_id: arxivId,
-        pdf_url: pdfUrl,
-        title,
-        session_id: `summary_${Date.now()}`,
-        existing_sections: [],
-      },
-      (event) => {
-        if (event.type === 'section' && event.section) {
-          setSections((prev) => {
-            const exists = prev.some((s) => s.title === event.section.title);
-            if (exists) return prev;
-            return [...prev, { title: event.section.title, summary: event.section.summary }];
-          });
-        }
-        if (event.message) setStatusMsg(event.message);
-        if (event.progress != null) setProgress(event.progress);
-        if (event.type === 'complete') {
+  const makeStreamHandler = useCallback(
+    (keepExisting: boolean) => {
+      setLoading(true);
+      setError('');
+      if (!keepExisting) setSections([]);
+      setIsComplete(false);
+      setStatusMsg(keepExisting ? 'Continuing summarisation...' : 'Starting summarisation...');
+      setProgress(0);
+
+      const existingSections = keepExisting
+        ? sections.map((s) => ({ index: s.index, title: s.title, summary: s.summary }))
+        : [];
+
+      abortRef.current = apiStreamPost(
+        '/summarize-sections-stream',
+        {
+          arxiv_id: arxivId,
+          pdf_url: pdfUrl,
+          title,
+          session_id: `summary_${Date.now()}`,
+          existing_sections: existingSections,
+        },
+        (event) => {
+          if (event.type === 'section' && event.section) {
+            setSections((prev) => {
+              const exists = prev.some((s) => s.title === event.section.title);
+              if (exists) return prev;
+              return [...prev, { title: event.section.title, summary: event.section.summary, index: event.section.index }];
+            });
+          }
+          if (event.message) setStatusMsg(event.message);
+          if (event.progress != null) setProgress(event.progress);
+          if (event.type === 'complete') {
+            setLoading(false);
+            setStatusMsg('');
+            setIsComplete(true);
+          }
+          if (event.type === 'error') {
+            setError(event.message || 'Summarisation failed');
+            setLoading(false);
+            setStatusMsg('');
+          }
+        },
+        (err) => {
+          if (err.name !== 'AbortError') {
+            setError(err.message || 'Connection error');
+          }
           setLoading(false);
           setStatusMsg('');
-        }
-        if (event.type === 'error') {
-          setError(event.message || 'Summarisation failed');
-          setLoading(false);
-          setStatusMsg('');
-        }
-      },
-      (err) => {
-        setError(err.message || 'Connection error');
-        setLoading(false);
-        setStatusMsg('');
-      },
-    );
-  }, [arxivId, pdfUrl, title]);
+        },
+      );
+    },
+    [arxivId, pdfUrl, title, sections],
+  );
+
+  const handleSummarize = useCallback(() => makeStreamHandler(false), [makeStreamHandler]);
+  const handleContinue  = useCallback(() => makeStreamHandler(true),  [makeStreamHandler]);
 
   return (
     <div className="card">
@@ -84,6 +105,13 @@ export default function SummaryPanel({
           <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginBottom: '.5rem' }}>
             <span className="spinner" />
             <span style={{ color: 'var(--text-muted)', fontSize: '.85rem' }}>{statusMsg}</span>
+            <button
+              className="btn btn-secondary"
+              onClick={handleStop}
+              style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: '.8rem' }}
+            >
+              Stop
+            </button>
           </div>
           {progress > 0 && (
             <div style={{ background: 'var(--surface-alt)', borderRadius: '6px', height: '6px', overflow: 'hidden' }}>
@@ -119,9 +147,12 @@ export default function SummaryPanel({
         );
       })}
 
-      {sections.length > 0 && !loading && (
-        <button className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={handleSummarize}>
-          <span className="material-symbols-outlined" style={{ verticalAlign: 'middle', fontSize: '1.1rem' }}>refresh</span> Regenerate
+      {sections.length > 0 && !loading && !isComplete && (
+        <button className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={handleContinue}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: 'middle', marginRight: '6px' }}>
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          Continue generating
         </button>
       )}
     </div>
