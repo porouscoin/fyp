@@ -107,6 +107,10 @@ class PaperQA:
         self._embed_model: Optional[SentenceTransformer] = None
         self._embed_lock = threading.Lock()
 
+        # Per-paper lock to prevent duplicate concurrent embedding builds
+        self._paper_locks: Dict[str, threading.Lock] = {}
+        self._paper_locks_guard = threading.Lock()
+
     # ── lazy-load embedding model ─────────────────────────────────────
     def _get_embed_model(self) -> SentenceTransformer:
         if self._embed_model is None:
@@ -310,56 +314,68 @@ class PaperQA:
         pdf_url: Optional[str],
         title: Optional[str],
     ) -> None:
-        """If embeddings for *paper_key* are not in pgvector yet, create them."""
-        db = get_db_session()
-        try:
-            count = db.query(QAChunkEmbedding).filter_by(paper_key=paper_key).count()
-            if count > 0:
-                print(f"✅ Found {count} cached chunk embeddings for {paper_key}")
-                return
-        finally:
-            db.close()
+        """If embeddings for *paper_key* are not in pgvector yet, create them.
 
-        # Need to build embeddings from scratch
-        print(f"📥 Building embeddings for paper: {paper_key}")
+        Uses a per-paper lock so concurrent calls for the same paper
+        wait for the first one to finish instead of duplicating work.
+        """
+        # Acquire a per-paper lock
+        with self._paper_locks_guard:
+            if paper_key not in self._paper_locks:
+                self._paper_locks[paper_key] = threading.Lock()
+            lock = self._paper_locks[paper_key]
 
-        # 1. Resolve PDF → page texts
-        resolved_url = self._resolve_pdf_url(arxiv_id, pdf_url)
-        pages = self._download_and_extract_pages(resolved_url)
-        if not pages:
-            raise ValueError("Could not extract any text from the paper PDF.")
+        with lock:
+            # Check again inside the lock (another call may have finished)
+            db = get_db_session()
+            try:
+                count = db.query(QAChunkEmbedding).filter_by(paper_key=paper_key).count()
+                if count > 0:
+                    print(f"✅ Found {count} cached chunk embeddings for {paper_key}")
+                    return
+            finally:
+                db.close()
 
-        # 2. Chunk
-        chunks = self._chunk_pages(pages)
-        if not chunks:
-            raise ValueError("Chunking produced zero chunks.")
-        print(f"📦 Created {len(chunks)} chunks from {len(pages)} pages")
+            # Need to build embeddings from scratch
+            print(f"📥 Building embeddings for paper: {paper_key}")
 
-        # 3. Embed all chunks
-        texts = [c["text"] for c in chunks]
-        embeddings = self._embed_texts(texts)
-        print(f"✅ Embedded {len(embeddings)} chunks (dim={embeddings.shape[1]})")
+            # 1. Resolve PDF → page texts
+            resolved_url = self._resolve_pdf_url(arxiv_id, pdf_url)
+            pages = self._download_and_extract_pages(resolved_url)
+            if not pages:
+                raise ValueError("Could not extract any text from the paper PDF.")
 
-        # 4. Store in pgvector
-        db = get_db_session()
-        try:
-            rows = []
-            for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
-                rows.append(QAChunkEmbedding(
-                    paper_key=paper_key,
-                    chunk_index=idx,
-                    chunk_text=str(chunk["text"]),
-                    page=int(chunk["page"]),
-                    embedding=emb.tolist(),
-                ))
-            db.bulk_save_objects(rows)
-            db.commit()
-            print(f"✅ Stored {len(rows)} chunk embeddings in pgvector")
-        except Exception:
-            db.rollback()
-            raise
-        finally:
-            db.close()
+            # 2. Chunk
+            chunks = self._chunk_pages(pages)
+            if not chunks:
+                raise ValueError("Chunking produced zero chunks.")
+            print(f"📦 Created {len(chunks)} chunks from {len(pages)} pages")
+
+            # 3. Embed all chunks
+            texts = [c["text"] for c in chunks]
+            embeddings = self._embed_texts(texts)
+            print(f"✅ Embedded {len(embeddings)} chunks (dim={embeddings.shape[1]})")
+
+            # 4. Store in pgvector
+            db = get_db_session()
+            try:
+                rows = []
+                for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
+                    rows.append(QAChunkEmbedding(
+                        paper_key=paper_key,
+                        chunk_index=idx,
+                        chunk_text=str(chunk["text"]),
+                        page=int(chunk["page"]),
+                        embedding=emb.tolist(),
+                    ))
+                db.bulk_save_objects(rows)
+                db.commit()
+                print(f"✅ Stored {len(rows)} chunk embeddings in pgvector")
+            except Exception:
+                db.rollback()
+                raise
+            finally:
+                db.close()
 
     def _resolve_pdf_url(
         self,
@@ -455,6 +471,7 @@ class PaperQA:
 
     @staticmethod
     def _clean(text: str) -> str:
+        text = text.replace("\x00", "")  # strip NUL bytes from PDF extraction
         text = re.sub(r"\r", "\n", text)
         text = re.sub(r"\n{3,}", "\n\n", text)
         text = re.sub(r"[ \t]+$", "", text, flags=re.MULTILINE)

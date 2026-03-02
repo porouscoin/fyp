@@ -1858,6 +1858,25 @@ a:hover { color: var(--primary-hover); text-decoration: underline; }
   border-radius: 10px;
 }
 
+/* Embedding preparation status */
+.qa-embedding-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  color: #6366f1;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+}
+.qa-embedding-status.ready {
+  color: #16a34a;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
 /* Input area */
 .qa-input-area {
   padding: 0.875rem 1.25rem;
