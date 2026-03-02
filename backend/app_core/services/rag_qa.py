@@ -549,7 +549,22 @@ class PaperQA:
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    answer = data["choices"][0]["message"]["content"].strip()
+                    choice = data["choices"][0]
+                    answer = choice["message"]["content"].strip()
+
+                    # If the LLM ran out of tokens, trim to the last
+                    # complete sentence so we never return a half-sentence.
+                    if choice.get("finish_reason") == "length" and answer:
+                        if answer[-1] not in ".?!":
+                            last_end = max(
+                                answer.rfind(". "),
+                                answer.rfind(".\n"),
+                                answer.rfind("? "),
+                                answer.rfind("! "),
+                            )
+                            if last_end != -1:
+                                answer = answer[: last_end + 1]
+
                     return {"success": True, "answer": answer}
 
                 if resp.status_code == 429:

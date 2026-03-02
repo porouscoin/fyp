@@ -975,7 +975,23 @@ class Summarizer:
 
                 if response.status_code == 200:
                     result = response.json()
-                    raw_content = result["choices"][0]["message"]["content"]
+                    choice = result["choices"][0]
+                    raw_content = choice["message"]["content"]
+
+                    # If the LLM ran out of tokens, trim to the last
+                    # complete sentence so we never return a half-sentence.
+                    if choice.get("finish_reason") == "length" and raw_content:
+                        raw_content = raw_content.rstrip()
+                        if raw_content and raw_content[-1] not in ".?!":
+                            last_end = max(
+                                raw_content.rfind(". "),
+                                raw_content.rfind(".\n"),
+                                raw_content.rfind("? "),
+                                raw_content.rfind("! "),
+                            )
+                            if last_end != -1:
+                                raw_content = raw_content[: last_end + 1]
+
                     content = self._clean_summary_output(raw_content)
                     self.rate_limiter.record_request(estimated_total_tokens)
                     return {"success": True, "summary": content}
