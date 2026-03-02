@@ -188,7 +188,7 @@ def map_to_canonical_strict(title: str) -> str:
     if "related work" in lower_title or "background" in lower_title or "preliminaries" in lower_title:
         return "Background & Related Work"
     if any(word in lower_title for word in ["method", "approach", "algorithm", "model", "architecture"]):
-        return "Method"
+        return "Methodology"
     if any(word in lower_title for word in ["experiment", "experiments", "evaluation", "results", "analysis"]):
         return "Experiments & Results"
     if any(word in lower_title for word in ["discussion", "conclusion", "conclusions", "future work", "limitations"]):
@@ -364,7 +364,7 @@ def process_paper_sections_strict(text: str) -> List[Tuple[str, str]]:
         "Abstract",
         "Introduction",
         "Background & Related Work",
-        "Method",
+        "Methodology",
         "Experiments & Results",
         "Discussion & Conclusion",
     ]
@@ -374,7 +374,7 @@ def process_paper_sections_strict(text: str) -> List[Tuple[str, str]]:
         if section_name not in canonical_sections:
             continue
         content = canonical_sections[section_name].strip()
-        if section_name == "Method":
+        if section_name == "Methodology":
             content = filter_method_content(content)
         elif section_name == "Experiments & Results":
             content = filter_results_content(content)
@@ -455,7 +455,7 @@ def create_section_specific_prompt_strict(title: str, content: str) -> List[Dict
             "4. How does the method differ architecturally from existing approaches?\n\n"
             "STRICTLY IGNORE: Any mention of BLEU scores, performance comparisons, training time, experimental results, or dataset outcomes\n\n"
             "FORMAT: Respond as 3-4 concise bullet points, each starting with '- '. No paragraph text.\n\n"
-            f"Method:\n{content}"
+            f"Methodology:\n{content}"
         )
     elif "experiment" in lower_title or "result" in lower_title:
         system = (
@@ -975,7 +975,23 @@ class Summarizer:
 
                 if response.status_code == 200:
                     result = response.json()
-                    raw_content = result["choices"][0]["message"]["content"]
+                    choice = result["choices"][0]
+                    raw_content = choice["message"]["content"]
+
+                    # If the LLM ran out of tokens, trim to the last
+                    # complete sentence so we never return a half-sentence.
+                    if choice.get("finish_reason") == "length" and raw_content:
+                        raw_content = raw_content.rstrip()
+                        if raw_content and raw_content[-1] not in ".?!":
+                            last_end = max(
+                                raw_content.rfind(". "),
+                                raw_content.rfind(".\n"),
+                                raw_content.rfind("? "),
+                                raw_content.rfind("! "),
+                            )
+                            if last_end != -1:
+                                raw_content = raw_content[: last_end + 1]
+
                     content = self._clean_summary_output(raw_content)
                     self.rate_limiter.record_request(estimated_total_tokens)
                     return {"success": True, "summary": content}

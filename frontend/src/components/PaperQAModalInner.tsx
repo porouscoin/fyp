@@ -5,6 +5,7 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { motion, AnimatePresence } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
 import { apiJsonPost } from '@/lib/api';
 import type { QAMessage, QAResult, QASource } from '@/lib/types';
 
@@ -23,6 +24,8 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [mode, setMode] = useState<'concise' | 'detailed'>('concise');
+  const [embeddingsReady, setEmbeddingsReady] = useState(false);
+  const [embeddingsLoading, setEmbeddingsLoading] = useState(true);
 
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -49,6 +52,52 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // Pre-generate embeddings as soon as the modal opens (polling approach)
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    setEmbeddingsLoading(true);
+    setEmbeddingsReady(false);
+    setError('');
+
+    const poll = async () => {
+      try {
+        const res = await apiJsonPost<{ status: string; error?: string }>('/paper-qa/prepare', {
+          arxiv_id: arxivId,
+          pdf_url: pdfUrl,
+          title,
+        });
+        if (cancelled) return;
+
+        if (res.status === 'ready') {
+          setEmbeddingsReady(true);
+          setEmbeddingsLoading(false);
+        } else if (res.status === 'processing') {
+          // Progressive backoff: 4s → 6s → 8s → cap at 10s
+          attempt++;
+          const delay = Math.min(4000 + (attempt - 1) * 2000, 10000);
+          timer = setTimeout(poll, delay);
+        } else {
+          setError(res.error || 'Failed to prepare paper embeddings.');
+          setEmbeddingsLoading(false);
+        }
+      } catch {
+        if (!cancelled) {
+          // Network error — retry after a short delay
+          timer = setTimeout(poll, 5000);
+        }
+      }
+    };
+
+    poll();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [arxivId, pdfUrl, title]);
 
   const scrollToPage = useCallback((page: number) => {
     setCurrentPage(page);
@@ -381,7 +430,13 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                   </div>
                   <div className="qa-message-body">
                     <div className="qa-message-label">{msg.role === 'user' ? 'You' : 'AI Assistant'}</div>
-                    <div className="qa-message-content">{msg.content}</div>
+                    <div className="qa-message-content">
+                      {msg.role === 'assistant' ? (
+                        <div className="qa-markdown"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
+                      ) : (
+                        msg.content
+                      )}
+                    </div>
 
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="qa-sources">
@@ -436,6 +491,31 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                 {error}
               </div>
             )}
+
+            {embeddingsLoading && messages.length === 0 && (
+              <motion.div
+                className="qa-embedding-status"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+              >
+                <span className="spinner" style={{ width: 16, height: 16 }} />
+                <span>Preparing paper for Q&A — indexing content...</span>
+              </motion.div>
+            )}
+
+            {embeddingsReady && !embeddingsLoading && messages.length === 0 && !loading && (
+              <motion.div
+                className="qa-embedding-status ready"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Ready — ask your first question!</span>
+              </motion.div>
+            )}
+
             <div ref={bottomRef} />
           </div>
 
@@ -445,16 +525,16 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                 ref={inputRef}
                 className="qa-input"
                 type="text"
-                placeholder="Ask a question about this paper..."
+                placeholder={embeddingsLoading ? 'Preparing paper...' : 'Ask a question about this paper...'}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                disabled={loading}
+                disabled={loading || embeddingsLoading}
               />
               <button
                 className="qa-send-btn"
                 onClick={handleAsk}
-                disabled={!input.trim() || loading}
+                disabled={!input.trim() || loading || !embeddingsReady}
                 aria-label="Send question"
               >
                 {loading ? (

@@ -161,8 +161,9 @@ export default function NetworkGraph({
       .data(links)
       .join('text')
       .text((d) => `${(d.weight * 100).toFixed(0)}%`)
-      .attr('font-size', '9px')
-      .attr('fill', '#94a3b8')
+      .attr('font-size', '10px')
+      .attr('font-weight', '600')
+      .attr('fill', '#475569')
       .attr('text-anchor', 'middle')
       .style('pointer-events', 'none');
 
@@ -256,8 +257,8 @@ export default function NetworkGraph({
         return name.length > 22 ? name.slice(0, 22) + '...' : name;
       })
       .attr('font-size', (d) => (d.type === 'paper' ? '12px' : '10px'))
-      .attr('font-weight', (d) => (d.type === 'paper' || d.isAssigned ? '600' : '400'))
-      .attr('fill', '#e2e8f0')
+      .attr('font-weight', (d) => (d.type === 'paper' || d.isAssigned ? '600' : '500'))
+      .attr('fill', '#334155')
       .attr('text-anchor', 'middle')
       .style('pointer-events', 'none');
 
@@ -290,7 +291,7 @@ export default function NetworkGraph({
 
   return (
     <div className="card">
-      <h3 className="card-title">\uD83D\uDD78\uFE0F Cluster Network</h3>
+      <h3 className="card-title">🕸️ Cluster Network</h3>
 
       {/* Legend */}
       <div style={{ display: 'flex', gap: '1.25rem', marginBottom: '1rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
@@ -307,7 +308,7 @@ export default function NetworkGraph({
           Other Clusters
         </span>
         <span style={{ color: 'var(--text-muted)' }}>
-          Line thickness = similarity \u00B7 Click cluster to view wordcloud
+          Line thickness = similarity · Click cluster to view wordcloud
         </span>
       </div>
 

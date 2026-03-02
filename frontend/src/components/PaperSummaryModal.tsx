@@ -19,6 +19,7 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const [started, setStarted] = useState(false);
+  const [isComplete, setIsComplete] = useState(false);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -38,50 +39,72 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
     }
   }, [sections.length]);
 
-  const handleSummarize = useCallback(() => {
-    setLoading(true);
-    setError('');
-    setSections([]);
-    setStarted(true);
-    setStatusMsg('Starting summarisation...');
-    setProgress(0);
+  const handleStop = useCallback(() => {
+    abortRef.current?.abort();
+    setLoading(false);
+    setStatusMsg('');
+  }, []);
 
-    abortRef.current = apiStreamPost(
-      '/summarize-sections-stream',
-      {
-        arxiv_id: arxivId,
-        pdf_url: pdfUrl,
-        title,
-        session_id: `summary_${Date.now()}`,
-        existing_sections: [],
-      },
-      (event) => {
-        if (event.type === 'section' && event.section) {
-          setSections((prev) => {
-            const exists = prev.some((s) => s.title === event.section.title);
-            if (exists) return prev;
-            return [...prev, { title: event.section.title, summary: event.section.summary }];
-          });
-        }
-        if (event.message) setStatusMsg(event.message);
-        if (event.progress != null) setProgress(event.progress);
-        if (event.type === 'complete') {
+  const makeStreamHandler = useCallback(
+    (keepExisting: boolean) => {
+      setLoading(true);
+      setError('');
+      if (!keepExisting) {
+        setSections([]);
+        setStarted(true);
+      }
+      setIsComplete(false);
+      setStatusMsg(keepExisting ? 'Continuing summarisation...' : 'Starting summarisation...');
+      setProgress(0);
+
+      const existingSections = keepExisting
+        ? sections.map((s) => ({ index: s.index, title: s.title, summary: s.summary }))
+        : [];
+
+      abortRef.current = apiStreamPost(
+        '/summarize-sections-stream',
+        {
+          arxiv_id: arxivId,
+          pdf_url: pdfUrl,
+          title,
+          session_id: `summary_${Date.now()}`,
+          existing_sections: existingSections,
+        },
+        (event) => {
+          if (event.type === 'section' && event.section) {
+            setSections((prev) => {
+              const exists = prev.some((s) => s.title === event.section.title);
+              if (exists) return prev;
+              return [...prev, { title: event.section.title, summary: event.section.summary, index: event.section.index }];
+            });
+          }
+          if (event.message) setStatusMsg(event.message);
+          if (event.progress != null) setProgress(event.progress);
+          if (event.type === 'complete') {
+            setLoading(false);
+            setStatusMsg('');
+            setIsComplete(true);
+          }
+          if (event.type === 'error') {
+            setError(event.message || 'Summarisation failed');
+            setLoading(false);
+            setStatusMsg('');
+          }
+        },
+        (err) => {
+          if (err.name !== 'AbortError') {
+            setError(err.message || 'Connection error');
+          }
           setLoading(false);
           setStatusMsg('');
-        }
-        if (event.type === 'error') {
-          setError(event.message || 'Summarisation failed');
-          setLoading(false);
-          setStatusMsg('');
-        }
-      },
-      (err) => {
-        setError(err.message || 'Connection error');
-        setLoading(false);
-        setStatusMsg('');
-      },
-    );
-  }, [arxivId, pdfUrl, title]);
+        },
+      );
+    },
+    [arxivId, pdfUrl, title, sections],
+  );
+
+  const handleSummarize = useCallback(() => makeStreamHandler(false), [makeStreamHandler]);
+  const handleContinue  = useCallback(() => makeStreamHandler(true),  [makeStreamHandler]);
 
   return (
     <AnimatePresence>
@@ -157,6 +180,13 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
                   <span className="spinner" />
                   <span>{statusMsg}</span>
                   {progress > 0 && <span className="summary-progress-pct">{Math.round(progress)}%</span>}
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleStop}
+                    style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: '.8rem' }}
+                  >
+                    Stop
+                  </button>
                 </div>
               </div>
             )}
@@ -232,15 +262,17 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
 
             <div ref={bottomRef} />
 
-            {/* Regenerate */}
+            {/* Footer actions */}
             {sections.length > 0 && !loading && (
               <div className="summary-footer-actions">
-                <button className="btn btn-secondary" onClick={handleSummarize}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-                  </svg>
-                  Regenerate
-                </button>
+                {!isComplete && (
+                  <button className="btn btn-primary" onClick={handleContinue}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                    </svg>
+                    Continue generating
+                  </button>
+                )}
                 <button className="btn btn-ghost" onClick={() => setExpandedIdx(null)}>
                   Collapse All
                 </button>
