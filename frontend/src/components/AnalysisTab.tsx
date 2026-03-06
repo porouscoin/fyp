@@ -7,12 +7,13 @@ import { apiFormPost } from '@/lib/api';
 import KeywordSearch from './KeywordSearch';
 import PdfUpload from './PdfUpload';
 import ArxivAnalyze from './ArxivAnalyze';
+import QuerySearch from './QuerySearch';
 import AnalysisResults from './AnalysisResults';
 import ProgressTracker from './ProgressTracker';
 import PaperSummaryModal from './PaperSummaryModal';
 import PaperQAModal from './PaperQAModal';
 
-type InputMode = 'keywords' | 'upload' | 'arxiv';
+type InputMode = 'keywords' | 'query' | 'upload' | 'arxiv';
 
 const fadeSlide = {
   initial: { opacity: 0, y: 12 },
@@ -94,7 +95,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
         transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
       >
         <h1 className="page-title">Paper Analysis</h1>
-        <p className="page-subtitle">Search, upload, or enter an ArXiv ID to analyze research papers</p>
+        <p className="page-subtitle">Search by keyword, describe what you need in plain English, upload a PDF, or enter an ArXiv ID</p>
       </motion.div>
 
       {/* Input Mode Cards */}
@@ -113,6 +114,17 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
           <div className="input-mode-info">
             <div className="input-mode-label">Keyword Search</div>
             <div className="input-mode-desc">Search papers by topic</div>
+          </div>
+        </button>
+        <button className={`input-mode-card ${mode === 'query' ? 'active' : ''}`} onClick={() => setMode('query')}>
+          <div className="input-mode-icon-wrap" style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <div className="input-mode-info">
+            <div className="input-mode-label">AI Query</div>
+            <div className="input-mode-desc">Search in plain English</div>
           </div>
         </button>
         <button className={`input-mode-card ${mode === 'upload' ? 'active' : ''}`} onClick={() => setMode('upload')}>
@@ -155,6 +167,14 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
                 disabled={!isReady || isProcessing}
                 onResult={setSearchResult}
                 onAnalyze={(url) => { setMode('arxiv'); }}
+              />
+            </motion.div>
+          )}
+          {mode === 'query' && (
+            <motion.div key="query" {...fadeSlide}>
+              <QuerySearch
+                disabled={!isReady || isProcessing}
+                onResult={setSearchResult}
               />
             </motion.div>
           )}
@@ -202,7 +222,7 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
           transition={{ duration: 0.4 }}
         >
           <h3 className="card-title">
-            {searchResult.total_results} papers found
+            {searchResult.search_info ?? `${searchResult.total_results} papers found`}
           </h3>
           <motion.div variants={stagger} initial="initial" animate="animate">
             {searchResult.papers.map((paper) => (

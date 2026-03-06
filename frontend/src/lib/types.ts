@@ -95,3 +95,23 @@ export interface QAResult {
   answer: string;
   sources?: QASource[];
 }
+
+/* ── Multi-paper comparison Q&A ─────────────────────────────────── */
+
+export interface MultiQASource extends QASource {
+  paper_label: string;
+  title: string;
+  index: string;  // "A-1", "B-2", etc.
+}
+
+export interface MultiQAResult {
+  success: boolean;
+  answer: string;
+  sources: MultiQASource[];
+}
+
+export interface MultiQAMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  sources?: MultiQASource[];
+}

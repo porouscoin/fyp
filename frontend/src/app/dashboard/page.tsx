@@ -9,12 +9,14 @@ import type { StatusData } from '@/lib/types';
 import StatusBar from '@/components/StatusBar';
 import AnalysisTab from '@/components/AnalysisTab';
 import TrendsTab from '@/components/TrendsTab';
+import CompareTab from '@/components/CompareTab';
 
 function DashboardContent() {
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get('tab') === 'trends' ? 'trends' : 'analysis';
+  const rawTab = searchParams.get('tab');
+  const initialTab = rawTab === 'trends' ? 'trends' : rawTab === 'compare' ? 'compare' : 'analysis';
 
-  const [activeTab, setActiveTab] = useState<'analysis' | 'trends'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'analysis' | 'trends' | 'compare'>(initialTab);
   const [status, setStatus] = useState<StatusData | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -116,6 +118,26 @@ function DashboardContent() {
               />
             )}
           </button>
+          <button
+            className={`sidebar-nav-btn ${activeTab === 'compare' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('compare'); setMobileOpen(false); }}
+            title="Compare Papers"
+          >
+            <span className="sidebar-nav-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="4" width="8" height="16" rx="1"/><rect x="14" y="4" width="8" height="16" rx="1"/>
+                <path d="M10 10h4" /><path d="M10 14h4" />
+              </svg>
+            </span>
+            {!collapsed && <span className="sidebar-nav-text">Compare Papers</span>}
+            {activeTab === 'compare' && (
+              <motion.div
+                className="sidebar-active-bg"
+                layoutId="sidebarActive"
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              />
+            )}
+          </button>
         </nav>
 
         <div className="sidebar-footer">
@@ -178,6 +200,17 @@ function DashboardContent() {
                 transition={{ duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
               >
                 <TrendsTab />
+              </motion.div>
+            )}
+            {activeTab === 'compare' && (
+              <motion.div
+                key="compare"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -16 }}
+                transition={{ duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
+              >
+                <CompareTab />
               </motion.div>
             )}
           </AnimatePresence>

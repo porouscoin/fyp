@@ -33,6 +33,19 @@ class PrepareRequest(BaseModel):
     title: Optional[str] = None
 
 
+class PaperRef(BaseModel):
+    arxiv_id: Optional[str] = None
+    pdf_url: Optional[str] = None
+    title: Optional[str] = None
+
+
+class MultiQARequest(BaseModel):
+    paper_a: PaperRef
+    paper_b: PaperRef
+    question: str
+    chat_history: Optional[List[dict]] = None
+
+
 def _run_prepare(qa, paper_key: str, arxiv_id, pdf_url, title):
     """Background thread target: generate embeddings and update status."""
     try:
@@ -110,6 +123,79 @@ async def paper_qa(request: Request, body: QARequest):
             title=body.title,
             chat_history=body.chat_history,
             mode=body.mode or "concise",
+        ),
+    )
+    return result
+
+
+@router.post("/paper-qa/multi/prepare")
+async def paper_qa_multi_prepare(request: Request, body: MultiQARequest):
+    """Prepare embeddings for both papers (background, non-blocking).
+
+    Returns a dict with per-paper statuses.
+    """
+    state = request.app.state.app_state
+    qa = state.paper_qa
+
+    from app_core.database import get_db_session
+    from app_core.models import QAChunkEmbedding
+
+    statuses: Dict[str, str] = {}
+
+    for ref in [body.paper_a, body.paper_b]:
+        paper_key = ref.arxiv_id or ref.pdf_url
+        if not paper_key:
+            continue
+
+        db = get_db_session()
+        try:
+            count = db.query(QAChunkEmbedding).filter_by(paper_key=paper_key).count()
+            if count > 0:
+                statuses[paper_key] = "ready"
+                continue
+        finally:
+            db.close()
+
+        with _prepare_lock:
+            current = _prepare_status.get(paper_key)
+            if current == "ready":
+                statuses[paper_key] = "ready"
+                continue
+            if current == "processing":
+                statuses[paper_key] = "processing"
+                continue
+            if current and current.startswith("error:"):
+                statuses[paper_key] = current
+                del _prepare_status[paper_key]
+                continue
+
+            _prepare_status[paper_key] = "processing"
+
+        thread = threading.Thread(
+            target=_run_prepare,
+            args=(qa, paper_key, ref.arxiv_id, ref.pdf_url, ref.title),
+            daemon=True,
+        )
+        thread.start()
+        statuses[paper_key] = "processing"
+
+    return {"statuses": statuses}
+
+
+@router.post("/paper-qa/multi")
+async def paper_qa_multi(request: Request, body: MultiQARequest):
+    """Answer a question by comparing two papers."""
+    state = request.app.state.app_state
+    qa = state.paper_qa
+
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: qa.ask_multi(
+            paper_a=body.paper_a.dict(),
+            paper_b=body.paper_b.dict(),
+            question=body.question,
+            chat_history=body.chat_history,
         ),
     )
     return result

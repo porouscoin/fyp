@@ -50,8 +50,9 @@ SYSTEM_PROMPTS = {
         "3. Only answer exactly what is asked - nothing more.\n"
         "4. Use **bold** for key terms and model names.\n"
         "5. Use a short bullet list ONLY if the question explicitly asks to list multiple things.\n"
-        "6. If the answer is not in the context, say: 'I don't have enough information to answer that.'\n"
-        "7. IMPORTANT: Cite your sources using [1], [2], etc. at the end of each claim. Only cite excerpts you actually used."
+        "6. If the answer is not in the context, say exactly: 'I don't have enough information to answer that.' "
+        "Do NOT add any citation brackets like [1] or [2] in that case.\n"
+        "7. IMPORTANT: When you CAN answer, cite your sources using [1], [2], etc. at the end of each claim. Only cite excerpts you actually used."
     ),
     "detailed": (
         "You are an expert research assistant specializing in academic papers. "
@@ -61,10 +62,23 @@ SYSTEM_PROMPTS = {
         "- Use bullet points or numbered lists when listing multiple items, steps, or findings.\n"
         "- Use ### headings to separate distinct sections if the answer covers multiple topics.\n"
         "- Be precise, informative, and thorough.\n\n"
-        "IMPORTANT: Cite your sources using [1], [2], etc. at the end of each claim. "
+        "IMPORTANT: When you CAN answer, cite your sources using [1], [2], etc. at the end of each claim. "
         "Only cite excerpts you actually used in your answer.\n\n"
-        "If the answer is not present in the context, respond with: "
-        "'**I don't have enough information to answer that** based on the provided paper.'"
+        "If the answer is not present in the context, respond with exactly: "
+        "'**I don't have enough information to answer that** based on the provided paper.' "
+        "Do NOT include any citation brackets like [1] or [2] in that case."
+    ),
+    "compare": (
+        "You are an expert research assistant specializing in comparing academic papers. "
+        "You have been given labelled excerpts from two papers (Paper A and Paper B). "
+        "Answer the question by drawing on both papers.\n\n"
+        "Rules:\n"
+        "1. Use a ### heading with the paper title for each paper's section.\n"
+        "2. After both per-paper sections, add a ### Key Differences section that synthesizes the most important contrasts.\n"
+        "3. Use **bold** for key terms, metrics, and model names.\n"
+        "4. Cite sources using [A-1], [A-2], [B-1], [B-2], etc. matching the labels given.\n"
+        "5. If a paper does not contain enough information on the asked topic, explicitly state that — and do NOT add citation brackets for that paper.\n"
+        "6. Be concise within each section (3-5 sentences per paper)."
     ),
 }
 
@@ -203,18 +217,182 @@ class PaperQA:
 
         # Step 4 – parse which sources the LLM actually cited
         answer = result.get("answer", "")
-        cited_indices = set(int(m) for m in re.findall(r"\[(\d+)\]", str(answer)))
 
-        # Only keep sources the LLM actually referenced
-        if cited_indices:
-            result["sources"] = [
-                s for s in all_sources if s["index"] in cited_indices
-            ]
+        # Detect "no context" answers — don't show sources in those cases
+        NO_CONTEXT_PHRASES = (
+            "don't have enough information",
+            "do not have enough information",
+            "not present in the context",
+            "not in the context",
+            "cannot answer",
+            "no relevant information",
+        )
+        is_no_context = any(p in answer.lower() for p in NO_CONTEXT_PHRASES)
+
+        if is_no_context:
+            # Strip any stray citation brackets the LLM added anyway
+            clean_answer = re.sub(r"\s*\[\s*[\d,\s]+\]\s*", " ", answer).strip()
+            clean_answer = re.sub(r"\s+", " ", clean_answer).strip()
+            result["answer"] = clean_answer
+            result["sources"] = []
+            result["no_context"] = True
         else:
-            # Fallback: if LLM didn't cite any, show top 2 by score
-            result["sources"] = all_sources[:2]
+            # Collect citations in order of first appearance: e.g. [3],[5],[2] → [3,5,2]
+            cited_in_order: list[int] = []
+            seen_idx: set[int] = set()
+            for m in re.findall(r"\[(\d+)\]", str(answer)):
+                n = int(m)
+                if n not in seen_idx:
+                    cited_in_order.append(n)
+                    seen_idx.add(n)
+
+            if cited_in_order:
+                # Build renumber map so citations match the sources panel order 1,2,3...
+                renumber = {old: new for new, old in enumerate(cited_in_order, start=1)}
+
+                def _replace_ref(match: re.Match) -> str:
+                    old = int(match.group(1))
+                    return f"[{renumber[old]}]" if old in renumber else match.group(0)
+
+                result["answer"] = re.sub(r"\[(\d+)\]", _replace_ref, answer)
+
+                # Return sources in citation order with updated sequential indices
+                source_map = {s["index"]: s for s in all_sources}
+                ordered: list[dict] = []
+                for old_idx in cited_in_order:
+                    if old_idx in source_map:
+                        s = dict(source_map[old_idx])
+                        s["index"] = renumber[old_idx]
+                        ordered.append(s)
+                result["sources"] = ordered
+            else:
+                # Fallback: LLM gave no citations — show top 2 by score
+                result["sources"] = all_sources[:2]
 
         return result
+
+    # ══════════════════════════════════════════════════════════════════
+    # MULTI-PAPER Q&A  (compare two papers)
+    # ══════════════════════════════════════════════════════════════════
+    def ask_multi(
+        self,
+        paper_a: Dict[str, Optional[str]],
+        paper_b: Dict[str, Optional[str]],
+        question: str,
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> Dict[str, object]:
+        """Answer *question* by comparing two papers via RAG retrieval."""
+        if not self.api_key:
+            return {"success": False, "answer": "Groq API key is not configured.", "sources": []}
+
+        papers = {"A": paper_a, "B": paper_b}
+
+        # Ensure embeddings exist for both papers
+        for label, p in papers.items():
+            paper_key = p.get("arxiv_id") or p.get("pdf_url")
+            if not paper_key:
+                return {"success": False, "answer": f"Paper {label} is missing an ArXiv ID or PDF URL.", "sources": []}
+            try:
+                self._ensure_embeddings(paper_key, p.get("arxiv_id"), p.get("pdf_url"), p.get("title"))
+            except Exception as exc:
+                return {"success": False, "answer": f"Failed to load Paper {label} ('{p.get('title', paper_key)}'): {exc}", "sources": []}
+
+        # Retrieve top chunks from both papers
+        CHUNKS_PER_PAPER = 4
+        all_sources: List[Dict] = []
+        context_blocks: List[str] = []
+
+        for label, p in papers.items():
+            paper_key = p.get("arxiv_id") or p.get("pdf_url")
+            title = p.get("title") or f"Paper {label}"
+
+            try:
+                chunks = self._retrieve(question, paper_key, top_k=CHUNKS_PER_PAPER)
+            except Exception:
+                chunks = []
+
+            if not chunks:
+                context_blocks.append(f"=== Paper {label}: {title} ===\n[No relevant excerpts found]")
+                continue
+
+            block_parts = []
+            for ci, c in enumerate(chunks):
+                source_label = f"{label}-{ci + 1}"  # A-1, A-2, B-1, B-2
+                snippet = c["text"][:200].strip()
+                if len(c["text"]) > 200:
+                    snippet += "..."
+                all_sources.append({
+                    "paper_label": label,
+                    "title": title,
+                    "text": c["text"],
+                    "page": c["page"],
+                    "snippet": snippet,
+                    "score": round(c["score"], 4),
+                    "index": source_label,
+                })
+                block_parts.append(f"[{source_label}] (Page {c['page']}):\n{c['text']}")
+
+            context_blocks.append(f"=== Paper {label}: {title} ===\n" + "\n\n".join(block_parts))
+
+        context = "\n\n".join(context_blocks)
+
+        # Build system prompt
+        title_a = paper_a.get("title") or "Paper A"
+        title_b = paper_b.get("title") or "Paper B"
+        system = (
+            f"{SYSTEM_PROMPTS['compare']}\n\n"
+            f"Paper A: {title_a}\n"
+            f"Paper B: {title_b}"
+        )
+
+        messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
+        if chat_history:
+            for turn in chat_history[-6:]:
+                messages.append({"role": turn.get("role", "user"), "content": turn.get("content", "")})
+
+        messages.append({
+            "role": "user",
+            "content": f"Excerpts from both papers:\n\n{context}\n\nQuestion: {question}",
+        })
+
+        llm_result = self._call_llm(messages)
+        answer = llm_result.get("answer", "")
+
+        # Detect no-context answers
+        NO_CONTEXT_PHRASES = (
+            "don't have enough information",
+            "do not have enough information",
+            "not present in the context",
+            "not in the context",
+            "cannot answer",
+            "no relevant information",
+        )
+        is_no_context = any(p in answer.lower() for p in NO_CONTEXT_PHRASES)
+        if is_no_context:
+            clean_answer = re.sub(r"\s*\[\s*[\w\d\-,\s]+\]\s*", " ", answer).strip()
+            clean_answer = re.sub(r"\s+", " ", clean_answer).strip()
+            return {
+                "success": llm_result.get("success", False),
+                "answer": clean_answer,
+                "sources": [],
+                "no_context": True,
+            }
+
+        # Filter sources to those actually cited
+        cited: set = set()
+        for m in re.findall(r"\[([AB]-\d+)\]", answer):
+            cited.add(m)
+        # Also match simpler [1], [2] style in case LLM simplifies
+        for m in re.findall(r"\[(\d+)\]", answer):
+            cited.add(m)
+
+        filtered_sources = [s for s in all_sources if s["index"] in cited] if cited else all_sources[:4]
+
+        return {
+            "success": llm_result.get("success", False),
+            "answer": answer,
+            "sources": filtered_sources,
+        }
 
     # ══════════════════════════════════════════════════════════════════
     # PDF PROXY  (unchanged API contract)
@@ -530,10 +708,14 @@ class PaperQA:
 
         if chat_history:
             for turn in chat_history[-6:]:
-                messages.append({
-                    "role": turn.get("role", "user"),
-                    "content": turn.get("content", ""),
-                })
+                role = turn.get("role", "user")
+                content = turn.get("content", "")
+                # Strip stale citation brackets from assistant history so they
+                # don't conflict with the fresh chunk numbers in the new context
+                if role == "assistant":
+                    content = re.sub(r"\s*\[\s*[\w\d\-,\s]+\]\s*", " ", content)
+                    content = re.sub(r"\s+", " ", content).strip()
+                messages.append({"role": role, "content": content})
 
         user_content = (
             f"Relevant excerpts from the paper:\n\n{context}\n\n"

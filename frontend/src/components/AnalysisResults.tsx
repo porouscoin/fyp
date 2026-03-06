@@ -10,6 +10,7 @@ import WordcloudModal from './WordcloudModal';
 import SummaryPanel from './SummaryPanel';
 import PaperSummaryModal from './PaperSummaryModal';
 import PaperQAModal from './PaperQAModal';
+import MultiPaperQAModal from './MultiPaperQAModal';
 
 export default function AnalysisResults({
   result,
@@ -25,6 +26,7 @@ export default function AnalysisResults({
   const [wordclouds, setWordclouds] = useState(result.wordclouds);
   const [showMainSummary, setShowMainSummary] = useState(false);
   const [showMainQA, setShowMainQA] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
 
   // Background load remaining wordclouds
   const loadMore = useCallback(async () => {
@@ -101,6 +103,15 @@ export default function AnalysisResults({
               Ask Questions
             </button>
           )}
+          {result.top_similar_papers.length >= 2 && (
+            <button
+              className="btn-action-qa"
+              style={{ fontSize: '.8rem' }}
+              onClick={() => setShowCompare(true)}
+            >
+              Compare Papers
+            </button>
+          )}
         </div>
       </motion.div>
 
@@ -174,6 +185,14 @@ export default function AnalysisResults({
           pdfUrl={result.pdf_url || null}
           title={result.paper_title}
           onClose={() => setShowMainQA(false)}
+        />
+      )}
+
+      {/* Compare Papers Modal */}
+      {showCompare && (
+        <MultiPaperQAModal
+          papers={result.top_similar_papers}
+          onClose={() => setShowCompare(false)}
         />
       )}
     </div>

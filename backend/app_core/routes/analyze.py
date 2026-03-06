@@ -419,3 +419,46 @@ def analyze_pdf_upload(
     except Exception as exc:
         print(f"Error in analyze_pdf_upload: {exc}")
         return {"error": f"An error occurred while processing the PDF: {str(exc)}"}
+
+
+@router.post("/upload-pdf")
+def upload_pdf_only(
+    pdf_file: UploadFile = File(...),
+):
+    """Lightweight PDF upload — stores file and returns a pdf_url and title.
+
+    Unlike /analyze-pdf this does NOT run clustering or embedding analysis.
+    Used by the Compare Papers tab so users can upload PDFs quickly.
+    """
+    try:
+        if not pdf_file or pdf_file.filename == "":
+            return {"success": False, "error": "No file selected"}
+        if not pdf_file.filename.lower().endswith(".pdf"):
+            return {"success": False, "error": "Please upload a PDF file"}
+
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", pdf_file.filename)
+        temp_basename = f"upload_{int(time.time())}_{safe_name}"
+        content = pdf_file.file.read()
+
+        # Save to DB
+        db = get_db_session()
+        try:
+            db.add(PdfCache(filename=temp_basename, pdf_data=content, source_type="upload"))
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        # Write temp file
+        os.makedirs("temp_uploads", exist_ok=True)
+        temp_filename = os.path.join("temp_uploads", temp_basename)
+        with open(temp_filename, "wb") as f:
+            f.write(content)
+
+        pdf_url = f"/api/temp-pdf/{temp_basename}"
+        title = pdf_file.filename.rsplit(".", 1)[0].replace("_", " ").replace("-", " ")
+
+        return {"success": True, "pdf_url": pdf_url, "title": title}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
