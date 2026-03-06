@@ -5,6 +5,7 @@ import { apiJsonPost } from '@/lib/api';
 import type { Paper } from '@/lib/types';
 import PaperSummaryModal from './PaperSummaryModal';
 import PaperQAModal from './PaperQAModal';
+import MultiPaperQAModal from './MultiPaperQAModal';
 
 const PAGE_SIZE = 10;
 
@@ -20,6 +21,7 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [summarizePaper, setSummarizePaper] = useState<Paper | null>(null);
   const [qaPaper, setQaPaper] = useState<Paper | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
 
   const totalPages = Math.ceil(papers.length / PAGE_SIZE);
   const visible = papers.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -40,7 +42,18 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
 
   return (
     <div className="card">
-      <h3 className="card-title">Similar Papers ({papers.length})</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.75rem' }}>
+        <h3 className="card-title" style={{ margin: 0 }}>Similar Papers ({papers.length})</h3>
+        {papers.length >= 2 && (
+          <button
+            className="btn-action-qa"
+            style={{ fontSize: '.75rem', padding: '.3rem .7rem' }}
+            onClick={() => setShowCompare(true)}
+          >
+            Compare Papers
+          </button>
+        )}
+      </div>
 
       {visible.map((paper) => (
         <div key={paper.rank} className="paper-item">
@@ -128,6 +141,14 @@ export default function PaperList({ papers, onAnalyzePaper, showActions = true }
           pdfUrl={qaPaper.pdf_url || null}
           title={qaPaper.title}
           onClose={() => setQaPaper(null)}
+        />
+      )}
+
+      {/* Compare Papers Modal */}
+      {showCompare && (
+        <MultiPaperQAModal
+          papers={papers}
+          onClose={() => setShowCompare(false)}
         />
       )}
 

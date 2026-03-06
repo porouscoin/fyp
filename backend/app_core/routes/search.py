@@ -1,8 +1,11 @@
 """Keyword search routes (FastAPI)."""
 from __future__ import annotations
 
+import json
+import os
 import re
 
+import requests as http_requests
 from fastapi import APIRouter, Request, Form
 
 router = APIRouter(tags=["search"])
@@ -13,6 +16,10 @@ async def search_by_keywords(
     request: Request,
     keywords: str = Form(""),
     max_results: int = Form(20),
+    date_from: int = Form(None),
+    date_to: int = Form(None),
+    sort_by: str = Form("relevance"),
+    category: str = Form(""),
 ):
     state = request.app.state.app_state
     api_handler = state.api_handler
@@ -27,7 +34,14 @@ async def search_by_keywords(
             max_results = 20
 
         print(f"🔍 Searching arXiv for: {keywords}")
-        papers = api_handler.search_papers_by_keywords(keywords, max_results)
+        papers = api_handler.search_papers_by_keywords(
+            keywords,
+            max_results,
+            date_from=date_from or None,
+            date_to=date_to or None,
+            sort_by=sort_by or "relevance",
+            category=category.strip() or None,
+        )
 
         if not papers:
             simplified_query = api_handler.simplify_search_query(keywords)
@@ -88,3 +102,152 @@ async def search_by_keywords(
         }
     except Exception as exc:
         return {"error": f"Search failed: {str(exc)}."}
+
+
+# ── helper shared by search-query ─────────────────────────────────────────────
+def _format_paper_list(papers, *, max_results: int = 50):
+    paper_list = []
+    for index, paper in enumerate(papers[:max_results], 1):
+        try:
+            authors = [a.name for a in paper.authors] if paper.authors else ["Unknown Authors"]
+            authors_list = authors[:3]
+            arxiv_id = re.sub(r"v\d+$", "", paper.entry_id.split("/")[-1])
+            abstract = (paper.summary or "No abstract available")
+            if len(abstract) > 300:
+                abstract = abstract[:300] + "..."
+            try:
+                published = paper.published.strftime("%Y-%m-%d") if paper.published else "Unknown"
+            except Exception:
+                published = str(getattr(paper, "published", "Unknown"))
+            paper_list.append({
+                "rank": index,
+                "title": getattr(paper, "title", "Untitled") or "Untitled",
+                "authors": authors_list,
+                "published": published,
+                "abstract": abstract,
+                "pdf_url": getattr(paper, "pdf_url", "") or "",
+                "arxiv_id": arxiv_id,
+                "arxiv_url": f"https://arxiv.org/abs/{arxiv_id}",
+            })
+        except Exception:
+            continue
+    return paper_list
+
+
+@router.post("/search-query")
+async def search_by_natural_query(
+    request: Request,
+    query: str = Form(""),
+    max_results: int = Form(20),
+):
+    """Use an LLM to parse a natural-language query into structured arXiv search params."""
+    state = request.app.state.app_state
+    api_handler = state.api_handler
+
+    try:
+        if not query.strip():
+            return {"error": "Please provide a search query"}
+
+        max_results = max(1, min(max_results, 100))
+
+        # ── Step 1: Ask Groq to parse the query ───────────────────────────
+        groq_url   = os.getenv("GROQ_URL",   "https://api.groq.com/openai/v1/chat/completions")
+        groq_key   = os.getenv("GROQ_API_KEY", "")
+        groq_model = os.getenv("GROQ_MODEL",  "llama-3.1-8b-instant")
+
+        system_prompt = (
+            "You are a research paper search assistant. "
+            "Given a natural-language search request, extract structured parameters. "
+            "Return ONLY valid JSON with exactly these fields:\n"
+            "  keywords  : string – concise technical keywords for arXiv (no filler words)\n"
+            "  date_from : integer year or null  (e.g. 2020)\n"
+            "  date_to   : integer year or null  (e.g. 2024)\n"
+            "  sort_by   : \"relevance\" or \"date\"\n\n"
+            "Examples:\n"
+            "  Input: 'papers on transformers for NLP from 2020 to 2022'\n"
+            "  Output: {\"keywords\":\"transformers NLP\",\"date_from\":2020,\"date_to\":2022,\"sort_by\":\"relevance\"}\n"
+            "  Input: 'latest papers on diffusion models'\n"
+            "  Output: {\"keywords\":\"diffusion models\",\"date_from\":null,\"date_to\":null,\"sort_by\":\"date\"}"
+        )
+
+        structured: dict = {}
+        parsed_labels: dict = {}
+
+        try:
+            resp = http_requests.post(
+                groq_url,
+                json={
+                    "model": groq_model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user",   "content": query},
+                    ],
+                    "max_tokens": 120,
+                    "temperature": 0.1,
+                },
+                headers={
+                    "Authorization": f"Bearer {groq_key}",
+                    "Content-Type": "application/json",
+                },
+                timeout=20,
+            )
+            if resp.status_code == 200:
+                raw = resp.json()["choices"][0]["message"]["content"]
+                m = re.search(r'\{.*?\}', raw, re.DOTALL)
+                if m:
+                    structured = json.loads(m.group())
+        except Exception as llm_err:
+            print(f"⚠️  LLM query parse failed ({llm_err}); falling back to raw query")
+
+        keywords  = str(structured.get("keywords") or query).strip() or query
+        date_from = structured.get("date_from")
+        date_to   = structured.get("date_to")
+        sort_by   = structured.get("sort_by", "relevance")
+
+        if date_from:
+            parsed_labels["date_from"] = date_from
+        if date_to:
+            parsed_labels["date_to"] = date_to
+        parsed_labels["sort_by"] = sort_by
+        parsed_labels["keywords"] = keywords
+
+        print(f"🤖 Parsed query → {parsed_labels}")
+
+        # ── Step 2: Run the arXiv search ──────────────────────────────────
+        papers = api_handler.search_papers_by_query_params(
+            keywords=keywords,
+            date_from=date_from,
+            date_to=date_to,
+            sort_by=sort_by,
+            max_results=max_results,
+        )
+
+        if not papers:
+            return {
+                "error": (
+                    f'No papers found for "{keywords}"'
+                    + (f" between {date_from}–{date_to}" if date_from or date_to else "")
+                    + ". Try rephrasing your query."
+                ),
+                "parsed": parsed_labels,
+            }
+
+        paper_list = _format_paper_list(papers, max_results=max_results)
+        if not paper_list:
+            return {"error": "Found papers but could not process them.", "parsed": parsed_labels}
+
+        date_range_str = ""
+        if date_from or date_to:
+            date_range_str = f" ({date_from or '…'}–{date_to or 'present'})"
+
+        return {
+            "success": True,
+            "papers": paper_list,
+            "total_results": len(paper_list),
+            "keywords": keywords,
+            "parsed": parsed_labels,
+            "search_info": f"Found {len(paper_list)} papers for \"{keywords}\"{date_range_str}",
+        }
+
+    except Exception as exc:
+        return {"error": f"Query search failed: {str(exc)}"}
