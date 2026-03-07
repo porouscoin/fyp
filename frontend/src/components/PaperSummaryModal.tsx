@@ -93,7 +93,8 @@ export default function PaperSummaryModal({ arxivId, pdfUrl, title, onClose }: P
         },
         (err) => {
           if (err.name !== 'AbortError') {
-            setError(err.message || 'Connection error');
+            console.error('Summary stream error:', err);
+            setError('Connection lost. Please try again.');
           }
           setLoading(false);
           setStatusMsg('');

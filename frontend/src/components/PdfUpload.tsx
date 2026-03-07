@@ -27,7 +27,8 @@ export default function PdfUpload({ disabled, onStart, onComplete }: Props) {
       });
       onComplete(res);
     } catch (err: any) {
-      onComplete({ error: err.message } as AnalysisResult);
+      console.error('Upload error:', err);
+      onComplete({ error: 'Could not connect to the server. Please check your connection and try again.' } as AnalysisResult);
     }
   }, [onStart, onComplete]);
 

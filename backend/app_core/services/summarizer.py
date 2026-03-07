@@ -683,8 +683,9 @@ class Summarizer:
             paper_title, final_arxiv_id, pdf_url = self._resolve_paper_metadata(arxiv_id, pdf_url, title)
             report("summary", "Resolved paper metadata.", False, 5.0)
         except Exception as exc:  # noqa: BLE001
-            report("summary", f"Could not resolve paper metadata: {exc}", True, 0.0)
-            return {"success": False, "message": f"Could not resolve paper metadata: {exc}"}
+            print(f"⚠️ Metadata resolution error: {exc}")
+            report("summary", "Could not find the paper. Please check the URL or arXiv ID and try again.", True, 0.0)
+            return {"success": False, "message": "Could not find the paper. Please check the URL or arXiv ID and try again."}
 
         try:
             pdf_stream = self._download_pdf(pdf_url)
@@ -694,13 +695,15 @@ class Summarizer:
             cleaned_text = self._clean_text(raw_text)
             report("summary", "Prepared text for section detection.", False, 18.0)
         except Exception as exc:  # noqa: BLE001
-            report("summary", f"Failed to process PDF: {exc}", True, 0.0)
-            return {"success": False, "message": f"Failed to process PDF: {exc}"}
+            print(f"⚠️ PDF processing error: {exc}")
+            report("summary", "Failed to download or read the PDF. The file may be unavailable or corrupted.", True, 0.0)
+            return {"success": False, "message": "Failed to download or read the PDF. The file may be unavailable or corrupted."}
 
         sections = process_paper_sections_strict(cleaned_text)
         if not sections:
-            report("summary", "Unable to detect major sections in the paper.", True, 20.0)
-            return {"success": False, "message": "Unable to detect major sections in the paper."}
+            # Fallback: summarise the full document as a single section
+            report("summary", "Could not detect standard sections. Summarising the full document...", False, 20.0)
+            sections = [("Full Document", cleaned_text)]
 
         reclaimed_sections: Dict[int, Dict[str, str]] = {}
         if existing_sections:
@@ -756,11 +759,13 @@ class Summarizer:
                 )
             else:
                 # If any section fails, continue but record minimal info
-                failure_reason = summary_result.get("message", "Unknown error")
+                failure_reason = summary_result.get("message", "")
+                print(f"⚠️ Section summary failed ({section_title}): {failure_reason}")
+                friendly_msg = "This section could not be summarised at this time. Try again later."
                 summaries.append(
                     {
                         "title": section_title,
-                        "summary": f"Unable to summarise this section: {failure_reason}",
+                        "summary": friendly_msg,
                         "index": section_index,
                     }
                 )
@@ -773,7 +778,7 @@ class Summarizer:
                         "section": {
                             "index": section_index,
                             "title": section_title,
-                            "summary": f"Unable to summarise this section: {failure_reason}",
+                            "summary": friendly_msg,
                         }
                     },
                 )
@@ -1006,9 +1011,10 @@ class Summarizer:
                     continue
 
                 error_text = response.text[:150] if response.text else "No details"
+                print(f"⚠️ Groq API error {response.status_code}: {error_text}")
                 return {
                     "success": False,
-                    "message": f"API error {response.status_code}: {error_text}",
+                    "message": "The summarisation service is temporarily unavailable. Please try again.",
                 }
 
             except requests.exceptions.Timeout:
@@ -1016,10 +1022,12 @@ class Summarizer:
                     return {"success": False, "message": "Request timed out"}
                 time.sleep(3.0 * (attempt + 1))
             except requests.exceptions.RequestException as exc:  # noqa: BLE001
+                print(f"⚠️ Network error during summarisation: {exc}")
                 if attempt == MAX_RETRIES - 1:
-                    return {"success": False, "message": f"Network error: {exc}"}
+                    return {"success": False, "message": "Network error while contacting the summarisation service. Please check your connection and try again."}
                 time.sleep(2.0 * (attempt + 1))
             except Exception as exc:  # noqa: BLE001
-                return {"success": False, "message": str(exc)}
+                print(f"⚠️ Unexpected summarisation error: {exc}")
+                return {"success": False, "message": "An unexpected error occurred during summarisation. Please try again."}
 
         return {"success": False, "message": "Maximum retries exceeded"}

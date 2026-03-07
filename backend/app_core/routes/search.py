@@ -101,7 +101,8 @@ async def search_by_keywords(
             "search_info": f"Successfully found {len(paper_list)} papers",
         }
     except Exception as exc:
-        return {"error": f"Search failed: {str(exc)}."}
+        print(f"⚠️ Search error: {exc}")
+        return {"error": "Search failed. Please try again with different keywords."}
 
 
 # ── helper shared by search-query ─────────────────────────────────────────────
@@ -250,4 +251,5 @@ async def search_by_natural_query(
         }
 
     except Exception as exc:
-        return {"error": f"Query search failed: {str(exc)}"}
+        print(f"⚠️ Query search error: {exc}")
+        return {"error": "Search failed. Please try rephrasing your query."}
