@@ -206,7 +206,7 @@ def analyze_paper(
         return result
     except Exception as exc:
         print(f"Error in analyze_paper: {exc}")
-        return {"error": f"An error occurred: {str(exc)}"}
+        return {"error": "Something went wrong while analysing the paper. Please try again."}
 
 
 @router.post("/analyze-pdf")
@@ -418,7 +418,7 @@ def analyze_pdf_upload(
 
     except Exception as exc:
         print(f"Error in analyze_pdf_upload: {exc}")
-        return {"error": f"An error occurred while processing the PDF: {str(exc)}"}
+        return {"error": "Something went wrong while processing the PDF. Please try again."}
 
 
 @router.post("/upload-pdf")

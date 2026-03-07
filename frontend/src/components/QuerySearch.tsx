@@ -34,7 +34,8 @@ export default function QuerySearch({ disabled, onResult }: Props) {
       if (res.parsed) setParsed(res.parsed);
       onResult(res);
     } catch (err: any) {
-      onResult({ error: err.message });
+      console.error('Query search error:', err);
+      onResult({ error: 'Could not connect to the server. Please check your connection and try again.' });
     } finally {
       setLoading(false);
     }

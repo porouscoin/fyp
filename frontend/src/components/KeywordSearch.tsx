@@ -56,7 +56,8 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
       const res = await apiFormPost<SearchResult>('/search-keywords', params);
       onResult(res);
     } catch (err: any) {
-      onResult({ error: err.message });
+      console.error('Search error:', err);
+      onResult({ error: 'Could not connect to the server. Please check your connection and try again.' });
     } finally {
       setLoading(false);
     }

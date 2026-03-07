@@ -25,7 +25,8 @@ export default function ArxivAnalyze({ disabled, onStart, onComplete }: Props) {
       });
       onComplete(res);
     } catch (err: any) {
-      onComplete({ error: err.message } as AnalysisResult);
+      console.error('Analyze error:', err);
+      onComplete({ error: 'Could not connect to the server. Please check your connection and try again.' } as AnalysisResult);
     }
   };
 

@@ -44,7 +44,8 @@ async def status(request: Request):
             return convert_numpy_types(status_data)
         return {"status": "not_ready"}
     except Exception as exc:
-        return {"status": "error", "message": str(exc)}
+        print(f"⚠️ Status check error: {exc}")
+        return {"status": "error", "message": "Failed to check system status."}
 
 
 @router.post("/clear-cache")
@@ -54,7 +55,8 @@ async def clear_cache(request: Request):
         state.visualisation.clear_wordcloud_cache()
         return {"success": True, "message": "Wordcloud cache cleared successfully"}
     except Exception as exc:
-        return {"success": False, "message": f"Error clearing cache: {str(exc)}"}
+        print(f"⚠️ Cache clear error: {exc}")
+        return {"success": False, "message": "Failed to clear cache. Please try again."}
 
 
 class LoadWordcloudsBody(BaseModel):
@@ -104,7 +106,8 @@ async def load_remaining_wordclouds(body: LoadWordcloudsBody, request: Request):
             "total_loaded": len(wordclouds),
         }
     except Exception as exc:
-        return {"error": f"Background loading failed: {str(exc)}"}
+        print(f"⚠️ Background loading error: {exc}")
+        return {"error": "Failed to load wordclouds. Please try again."}
 
 
 class LoadAbstractBody(BaseModel):
@@ -132,7 +135,8 @@ async def load_abstract(body: LoadAbstractBody, request: Request):
         try:
             arxiv_paper = next(client.results(search), None)
         except Exception as api_error:
-            return {"success": False, "error": f"ArXiv API error: {str(api_error)}", "abstract": "Error accessing ArXiv API.", "arxiv_id": arxiv_id}
+            print(f"⚠️ ArXiv API error: {api_error}")
+            return {"success": False, "error": "Could not reach arXiv. Please try again later.", "abstract": "Error accessing ArXiv API.", "arxiv_id": arxiv_id}
 
         if arxiv_paper and arxiv_paper.summary:
             abstract = arxiv_paper.summary.strip()
@@ -140,7 +144,8 @@ async def load_abstract(body: LoadAbstractBody, request: Request):
 
         return {"success": False, "error": "Paper not found on ArXiv", "abstract": f"Abstract not available for {arxiv_id}.", "arxiv_id": arxiv_id}
     except Exception as exc:
-        return {"success": False, "error": str(exc), "abstract": "Unexpected error.", "arxiv_id": ""}
+        print(f"⚠️ Abstract load error: {exc}")
+        return {"success": False, "error": "Something went wrong while loading the abstract.", "abstract": "Unexpected error.", "arxiv_id": ""}
 
 
 class SummarizeSectionsBody(BaseModel):
@@ -211,9 +216,10 @@ async def summarize_sections(body: SummarizeSectionsBody, request: Request):
         emit("complete", "Section summarisation complete.", True, 100.0)
         return result
     except Exception as exc:
-        emit("summary", f"Error summarising sections: {exc}", True, 0.0)
+        print(f"⚠️ Summarise sections error: {exc}")
+        emit("summary", "Something went wrong during summarisation. Please try again.", True, 0.0)
         emit("complete", "Section summarisation finished with errors.", True, 0.0)
-        return {"success": False, "message": f"Failed to generate section summaries: {exc}"}
+        return {"success": False, "message": "Something went wrong during summarisation. Please try again."}
 
 
 @router.post("/summarize-sections-stream")
@@ -302,7 +308,7 @@ async def summarize_sections_stream(body: SummarizeSectionsBody, request: Reques
             traceback.print_exc()
             loop.call_soon_threadsafe(
                 aq.put_nowait,
-                {"type": "error", "message": str(exc)},
+                {"type": "error", "message": "Something went wrong during summarisation. Please try again."},
             )
 
     thread = threading.Thread(target=run_summarizer, daemon=True)

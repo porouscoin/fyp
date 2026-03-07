@@ -53,8 +53,9 @@ def _run_prepare(qa, paper_key: str, arxiv_id, pdf_url, title):
         with _prepare_lock:
             _prepare_status[paper_key] = "ready"
     except Exception as exc:
+        print(f"⚠️ Paper QA prepare error: {exc}")
         with _prepare_lock:
-            _prepare_status[paper_key] = f"error: {exc}"
+            _prepare_status[paper_key] = "error: Failed to prepare the paper for Q&A. Please try again."
 
 
 @router.post("/paper-qa/prepare")
