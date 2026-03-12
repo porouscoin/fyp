@@ -47,8 +47,8 @@ const CLUSTER_ICONS = [
 ];
 
 /* ─── component ─── */
-export default function TrendsTab() {
-  const [subTab, setSubTab] = useState<'trends' | 'momentum' | 'venues'>('trends');
+export default function TrendsTab({ view }: { view?: 'trends' | 'momentum' | 'venues' } = {}) {
+  const [subTab, setSubTab] = useState<'trends' | 'momentum' | 'venues'>(view ?? 'trends');
 
   const [loading, setLoading] = useState(true);
   const [trendsAvailable, setTrendsAvailable] = useState(false);
@@ -266,65 +266,83 @@ export default function TrendsTab() {
 
   return (
     <div className="trends-page">
-      {/* ── Hero Banner ── */}
-      <motion.div
-        className="trends-hero"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <div className="trends-hero-bg" />
-        <div className="trends-hero-content">
-          <div className="trends-hero-left">
-            <h1 className="trends-hero-title">Research Trends</h1>
-            <p className="trends-hero-subtitle">Discover publication patterns, momentum shifts, and venue analytics across topics</p>
-          </div>
-          {summary && (
-            <div className="trends-hero-stats">
-              <div className="trends-hero-stat">
-                <span className="trends-hero-stat-val">{summary.num_clusters}</span>
-                <span className="trends-hero-stat-label">Clusters</span>
-              </div>
-              <div className="trends-hero-stat-divider" />
-              <div className="trends-hero-stat">
-                <span className="trends-hero-stat-val">{summary.year_range}</span>
-                <span className="trends-hero-stat-label">Year Range</span>
-              </div>
-              <div className="trends-hero-stat-divider" />
-              <div className="trends-hero-stat">
-                <span className="trends-hero-stat-val">cs.CL</span>
-                <span className="trends-hero-stat-label">Domain</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </motion.div>
+      {/* ── Page heading (sub-page view) ── */}
+      {view && (
+        <motion.div
+          className="trends-page-header"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+        >
+          <h1 className="trends-page-title">
+            {view === 'trends' ? 'Topics' : view === 'momentum' ? 'Papers' : 'Venues'}
+          </h1>
+        </motion.div>
+      )}
 
-      {/* ── Tab Switcher ── */}
-      <motion.div
-        className="trends-tab-bar"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.1 }}
-      >
-        {[
-          { id: 'trends' as const, label: 'Publication Trends', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> },
-          { id: 'momentum' as const, label: 'Topic Momentum', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
-          { id: 'venues' as const, label: 'Venue Analytics', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            className={`trends-tab-btn ${subTab === tab.id ? 'active' : ''}`}
-            onClick={() => setSubTab(tab.id)}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-            {subTab === tab.id && (
-              <motion.div className="trends-tab-indicator" layoutId="trendsTabIndicator" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />
+      {/* ── Hero Banner (legacy full /trends page only) ── */}
+      {!view && (
+        <motion.div
+          className="trends-hero"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div className="trends-hero-bg" />
+          <div className="trends-hero-content">
+            <div className="trends-hero-left">
+              <h1 className="trends-hero-title">Research Trends</h1>
+              <p className="trends-hero-subtitle">Discover publication patterns, momentum shifts, and venue analytics across topics</p>
+            </div>
+            {summary && (
+              <div className="trends-hero-stats">
+                <div className="trends-hero-stat">
+                  <span className="trends-hero-stat-val">{summary.num_clusters}</span>
+                  <span className="trends-hero-stat-label">Clusters</span>
+                </div>
+                <div className="trends-hero-stat-divider" />
+                <div className="trends-hero-stat">
+                  <span className="trends-hero-stat-val">{summary.year_range}</span>
+                  <span className="trends-hero-stat-label">Year Range</span>
+                </div>
+                <div className="trends-hero-stat-divider" />
+                <div className="trends-hero-stat">
+                  <span className="trends-hero-stat-val">cs.CL</span>
+                  <span className="trends-hero-stat-label">Domain</span>
+                </div>
+              </div>
             )}
-          </button>
-        ))}
-      </motion.div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ── Tab Switcher (legacy full /trends page only) ── */}
+      {!view && (
+        <motion.div
+          className="trends-tab-bar"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.1 }}
+        >
+          {[
+            { id: 'trends' as const, label: 'Publication Trends', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> },
+            { id: 'momentum' as const, label: 'Topic Momentum', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
+            { id: 'venues' as const, label: 'Venue Analytics', icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              className={`trends-tab-btn ${subTab === tab.id ? 'active' : ''}`}
+              onClick={() => setSubTab(tab.id)}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {subTab === tab.id && (
+                <motion.div className="trends-tab-indicator" layoutId="trendsTabIndicator" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />
+              )}
+            </button>
+          ))}
+        </motion.div>
+      )}
 
       {/* ═══ PUBLICATION TRENDS ═══ */}
       <AnimatePresence mode="wait">

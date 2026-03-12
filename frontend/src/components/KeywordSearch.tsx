@@ -70,19 +70,27 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
-      {/* Main search row */}
-      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'flex-end' }}>
-        <div style={{ flex: 1 }}>
-          <label style={labelStyle}>Search keywords</label>
-          <input
-            className="input"
-            placeholder="e.g., transformer attention mechanism"
-            value={keywords}
-            onChange={(e) => setKeywords(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            disabled={disabled}
-          />
-        </div>
+      {/* Search bar row */}
+      <div className="search-bar-row">
+        <input
+          className="search-bar-input"
+          placeholder="Search..."
+          value={keywords}
+          onChange={(e) => setKeywords(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+          disabled={disabled}
+        />
+        <button className="search-bar-btn" onClick={handleSearch} disabled={disabled || loading || !keywords.trim()}>
+          {loading ? <span className="spinner" /> : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {/* Filters + Results count row */}
+      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'center' }}>
         <div style={{ width: '88px' }}>
           <label style={labelStyle}>Results</label>
           <input
@@ -93,12 +101,11 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
             disabled={disabled}
           />
         </div>
-        {/* Filter toggle */}
         <button
           className={`btn btn-secondary`}
           onClick={() => setShowFilters((v) => !v)}
           disabled={disabled}
-          style={{ position: 'relative', whiteSpace: 'nowrap' }}
+          style={{ position: 'relative', whiteSpace: 'nowrap', marginTop: 'auto' }}
           title="Toggle filters"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: activeFilterCount ? '4px' : 0 }}>
@@ -113,9 +120,6 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
             }}>{activeFilterCount}</span>
           )}
           Filters
-        </button>
-        <button className="btn btn-primary" onClick={handleSearch} disabled={disabled || loading || !keywords.trim()}>
-          {loading ? <span className="spinner" /> : 'Search'}
         </button>
       </div>
 

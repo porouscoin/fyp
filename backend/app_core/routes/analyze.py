@@ -462,3 +462,122 @@ def upload_pdf_only(
         return {"success": True, "pdf_url": pdf_url, "title": title}
     except Exception as exc:
         return {"success": False, "error": str(exc)}
+
+
+@router.post("/arxiv-info")
+def arxiv_info(
+    request: Request,
+    paper_url: str = Form(""),
+):
+    """Fetch paper metadata from arXiv without running full analysis."""
+    state = request.app.state.app_state
+    api_handler = state.api_handler
+
+    if not paper_url:
+        return {"error": "Please provide a paper URL or ID"}
+
+    paper = api_handler.fetch_new_paper(paper_url)
+    if not paper:
+        return {"error": "Could not find paper. Please check the ID/URL."}
+
+    clean_id = paper_url.split("/")[-1].replace(".pdf", "")
+    clean_id = re.sub(r"v\d+$", "", clean_id)
+
+    authors = [str(a) for a in paper.authors[:5]] if paper.authors else ["Unknown"]
+
+    return {
+        "success": True,
+        "papers": [{
+            "rank": 1,
+            "title": paper.title,
+            "abstract": paper.summary,
+            "authors": authors,
+            "published": str(paper.published.date()) if paper.published else "Unknown",
+            "arxiv_id": clean_id,
+            "pdf_url": str(paper.pdf_url) if paper.pdf_url else "",
+        }],
+        "total_results": 1,
+        "search_info": "Paper found on arXiv",
+    }
+
+
+@router.post("/pdf-info")
+def pdf_info(
+    request: Request,
+    pdf_file: UploadFile = File(...),
+):
+    """Upload a PDF and extract basic metadata without running full analysis."""
+    state = request.app.state.app_state
+    preprocessing = state.preprocessing
+
+    if not pdf_file or pdf_file.filename == "":
+        return {"error": "No file selected"}
+    if not pdf_file.filename.lower().endswith(".pdf"):
+        return {"error": "Please upload a PDF file"}
+
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", pdf_file.filename)
+    temp_basename = f"upload_{int(time.time())}_{safe_name}"
+    content = pdf_file.file.read()
+
+    # Save to DB
+    db = get_db_session()
+    try:
+        db.add(PdfCache(filename=temp_basename, pdf_data=content, source_type="upload"))
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+    # Write temp file for text extraction
+    os.makedirs("temp_uploads", exist_ok=True)
+    temp_filename = os.path.join("temp_uploads", temp_basename)
+    with open(temp_filename, "wb") as f:
+        f.write(content)
+
+    pdf_access_url = f"/api/temp-pdf/{temp_basename}"
+
+    # Extract title and abstract from the PDF text
+    raw_text = preprocessing.extract_text_pypdf(temp_filename)
+    title = pdf_file.filename.replace(".pdf", "")
+    abstract = ""
+
+    if raw_text:
+        lines = [ln.strip() for ln in raw_text.strip().split("\n") if ln.strip()]
+        # First substantial line is likely the title
+        for line in lines[:5]:
+            if len(line) > 10:
+                title = line
+                break
+
+        # Look for abstract section
+        text_lower = raw_text.lower()
+        abs_start = text_lower.find("abstract")
+        if abs_start != -1:
+            after_abs = raw_text[abs_start + len("abstract"):].strip()
+            # Find end (Introduction / 1. / Keywords)
+            for end_marker in ["introduction", "\n1.", "\n1 ", "keywords"]:
+                end_pos = after_abs.lower().find(end_marker)
+                if end_pos > 50:
+                    abstract = after_abs[:end_pos].strip()
+                    break
+            if not abstract:
+                abstract = after_abs[:1000].strip()
+        else:
+            # No abstract heading – take the first ~500 chars
+            abstract = raw_text[:500].strip()
+
+    return {
+        "success": True,
+        "papers": [{
+            "rank": 1,
+            "title": title,
+            "abstract": abstract,
+            "authors": ["Uploaded Paper"],
+            "published": "Unknown",
+            "arxiv_id": "",
+            "pdf_url": pdf_access_url,
+        }],
+        "total_results": 1,
+        "search_info": f"Uploaded: {pdf_file.filename}",
+    }

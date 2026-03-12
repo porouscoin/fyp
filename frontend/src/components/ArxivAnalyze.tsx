@@ -2,31 +2,28 @@
 
 import { useState } from 'react';
 import { apiFormPost } from '@/lib/api';
-import type { AnalysisResult } from '@/lib/types';
+import type { SearchResult } from '@/lib/types';
 
 interface Props {
   disabled: boolean;
-  onStart: (sessionId: string) => void;
-  onComplete: (result: AnalysisResult) => void;
+  onResult: (result: SearchResult) => void;
 }
 
-export default function ArxivAnalyze({ disabled, onStart, onComplete }: Props) {
+export default function ArxivAnalyze({ disabled, onResult }: Props) {
   const [url, setUrl] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleAnalyze = async () => {
-    if (!url.trim()) return;
-    const sid = `arxiv_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-    onStart(sid);
-
+  const handleLookup = async () => {
+    if (!url.trim() || loading) return;
+    setLoading(true);
     try {
-      const res = await apiFormPost<AnalysisResult>('/analyze', {
-        paper_url: url,
-        session_id: sid,
-      });
-      onComplete(res);
+      const res = await apiFormPost<SearchResult>('/arxiv-info', { paper_url: url });
+      onResult(res);
     } catch (err: any) {
-      console.error('Analyze error:', err);
-      onComplete({ error: 'Could not connect to the server. Please check your connection and try again.' } as AnalysisResult);
+      console.error('Lookup error:', err);
+      onResult({ error: 'Could not connect to the server. Please check your connection and try again.' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -42,12 +39,12 @@ export default function ArxivAnalyze({ disabled, onStart, onComplete }: Props) {
             placeholder="e.g., 2301.00001 or https://arxiv.org/abs/2301.00001"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
-            disabled={disabled}
+            onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
+            disabled={disabled || loading}
           />
         </div>
-        <button className="btn btn-primary" onClick={handleAnalyze} disabled={disabled || !url.trim()}>
-          Analyze
+        <button className="btn btn-primary" onClick={handleLookup} disabled={disabled || !url.trim() || loading}>
+          {loading ? 'Looking up…' : 'Look Up'}
         </button>
       </div>
     </div>
