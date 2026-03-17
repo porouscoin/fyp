@@ -75,15 +75,15 @@ export default function ProgressTracker({ sessionId, mode = 'arxiv' }: Props) {
   const pct = serverProgress > 0 ? serverProgress : fallbackPct;
 
   return (
-    <div className="card" style={{ marginBottom: '1.5rem' }}>
+    <div className="card analyze-events-card" style={{ marginBottom: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.75rem' }}>
-        <h3 className="card-title" style={{ margin: 0 }}>Analyzing Paper</h3>
-        <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--accent)' }}>{pct}%</span>
+        <h3 className="card-title analyze-events-title" style={{ margin: 0 }}>Analyzing Paper</h3>
+        <span className="analyze-events-percent" style={{ fontSize: '.8rem', fontWeight: 600 }}>{pct}%</span>
       </div>
       <div className="progress-bar" style={{ marginBottom: '.75rem' }}>
         <div className="progress-fill" style={{ width: `${pct}%`, transition: 'width 0.5s ease' }} />
       </div>
-      <p style={{ fontSize: '.82rem', color: 'var(--text-muted)', marginBottom: '1rem', minHeight: '1.2em' }}>{latestMsg}</p>
+      <p className="analyze-events-latest" style={{ fontSize: '.82rem', marginBottom: '1rem', minHeight: '1.2em' }}>{latestMsg}</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
         {STEPS.map((step) => {
           const done  = !!events[step.finalKey]?.completed;
@@ -99,9 +99,8 @@ export default function ProgressTracker({ sessionId, mode = 'arxiv' }: Props) {
                   <span style={{ width: 8, height: 8, borderRadius: '50%', border: '1.5px solid var(--border)', display: 'inline-block' }} />
                 )}
               </span>
-              <span style={{
+              <span className="analyze-events-step-label" style={{
                 fontSize: '.85rem',
-                color: done ? 'var(--success)' : active ? 'var(--text)' : 'var(--text-muted)',
                 fontWeight: active ? 600 : 400,
               }}>
                 {step.label}

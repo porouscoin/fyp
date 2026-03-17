@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { apiStreamPost } from '@/lib/api';
 import type { SectionSummary } from '@/lib/types';
 
@@ -8,10 +8,12 @@ export default function SummaryPanel({
   arxivId,
   pdfUrl,
   title,
+  autoStart = false,
 }: {
   arxivId: string | null;
   pdfUrl: string | null;
   title: string;
+  autoStart?: boolean;
 }) {
   const [sections, setSections] = useState<SectionSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -20,6 +22,7 @@ export default function SummaryPanel({
   const [error, setError] = useState('');
   const [isComplete, setIsComplete] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const autoStartedRef = useRef(false);
 
   const handleStop = useCallback(() => {
     abortRef.current?.abort();
@@ -86,13 +89,24 @@ export default function SummaryPanel({
   const handleSummarize = useCallback(() => makeStreamHandler(false), [makeStreamHandler]);
   const handleContinue  = useCallback(() => makeStreamHandler(true),  [makeStreamHandler]);
 
-  return (
-    <div className="card">
-      <h3 className="card-title">Section Summaries</h3>
+  useEffect(() => {
+    autoStartedRef.current = false;
+  }, [arxivId, pdfUrl, title]);
 
-      {sections.length === 0 && !loading && !error && (
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    if (!arxivId && !pdfUrl) return;
+    autoStartedRef.current = true;
+    makeStreamHandler(false);
+  }, [autoStart, arxivId, pdfUrl, makeStreamHandler]);
+
+  return (
+    <div className="card summary-page-card">
+      <h3 className="card-title summary-page-title">Section Summaries</h3>
+
+      {sections.length === 0 && !loading && !error && !autoStart && (
         <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-          <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>
+          <p className="summary-page-muted" style={{ marginBottom: '1rem' }}>
             Generate AI-powered section summaries for this paper
           </p>
           <button className="btn btn-primary" onClick={handleSummarize}>
@@ -105,7 +119,7 @@ export default function SummaryPanel({
         <div style={{ marginBottom: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginBottom: '.5rem' }}>
             <span className="spinner" />
-            <span style={{ color: 'var(--text-muted)', fontSize: '.85rem' }}>{statusMsg}</span>
+            <span className="summary-page-status" style={{ fontSize: '.85rem' }}>{statusMsg}</span>
             <button
               className="btn btn-secondary"
               onClick={handleStop}
@@ -137,7 +151,7 @@ export default function SummaryPanel({
           .map((l) => l.replace(/^[-•*]\s*/, '').trim())
           .filter(Boolean);
         return (
-          <div key={i} className="section-card" style={{ animation: 'fadeSlideIn .4s ease' }}>
+          <div key={i} className="section-card summary-page-section-card" style={{ animation: 'fadeSlideIn .4s ease' }}>
             <div className="section-title">{section.title}</div>
             <ul style={{ fontSize: '.9rem', lineHeight: 1.6, paddingLeft: '1.25rem', margin: 0, listStyleType: 'disc' }}>
               {bullets.map((b, j) => (
