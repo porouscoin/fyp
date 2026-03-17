@@ -5,7 +5,7 @@ import AnalysisTab from '@/components/AnalysisTab';
 
 function SearchContent() {
   const status = useStatus();
-  return <AnalysisTab status={status} />;
+  return <AnalysisTab status={status} showFuturisticBackground />;
 }
 
 export default function SearchPage() {

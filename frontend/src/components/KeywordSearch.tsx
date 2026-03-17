@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFormPost } from '@/lib/api';
 import type { SearchResult } from '@/lib/types';
 
@@ -8,6 +8,7 @@ interface Props {
   disabled: boolean;
   onResult: (r: SearchResult) => void;
   onAnalyze: (url: string) => void;
+  onKeywordsChange?: (value: string) => void;
 }
 
 const CATEGORIES = [
@@ -27,7 +28,7 @@ const CATEGORIES = [
 
 const currentYear = new Date().getFullYear();
 
-export default function KeywordSearch({ disabled, onResult }: Props) {
+export default function KeywordSearch({ disabled, onResult, onKeywordsChange }: Props) {
   const [keywords, setKeywords] = useState('');
   const [maxResults, setMaxResults] = useState(20);
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,10 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
   const [category, setCategory] = useState('');
 
   const activeFilterCount = [dateFrom, dateTo, sortBy !== 'relevance' ? '1' : '', category].filter(Boolean).length;
+
+  useEffect(() => {
+    onKeywordsChange?.(keywords);
+  }, [keywords, onKeywordsChange]);
 
   const handleSearch = async () => {
     if (!keywords.trim()) return;
@@ -63,13 +68,8 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
     }
   };
 
-  const labelStyle: React.CSSProperties = {
-    display: 'block', fontSize: '.82rem', fontWeight: 500,
-    color: 'var(--text-muted)', marginBottom: '.4rem',
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
+    <div className="keyword-search-root">
       {/* Search bar row */}
       <div className="search-bar-row">
         <input
@@ -90,34 +90,30 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
       </div>
 
       {/* Filters + Results count row */}
-      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'center' }}>
-        <div style={{ width: '88px' }}>
-          <label style={labelStyle}>Results</label>
+      <div className="keyword-toolbar-row">
+        <div className="keyword-results-wrap">
+          <label className="keyword-field-label" htmlFor="keyword-max-results">Results</label>
           <input
+            id="keyword-max-results"
             className="input"
             type="number" min={1} max={100}
             value={maxResults}
             onChange={(e) => setMaxResults(Number(e.target.value))}
             disabled={disabled}
+            title="Maximum number of results"
           />
         </div>
         <button
-          className={`btn btn-secondary`}
+          className="btn btn-secondary keyword-filter-toggle"
           onClick={() => setShowFilters((v) => !v)}
           disabled={disabled}
-          style={{ position: 'relative', whiteSpace: 'nowrap', marginTop: 'auto' }}
           title="Toggle filters"
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: activeFilterCount ? '4px' : 0 }}>
+          <svg className={`keyword-filter-icon ${activeFilterCount > 0 ? 'has-count' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
           </svg>
           {activeFilterCount > 0 && (
-            <span style={{
-              position: 'absolute', top: '-6px', right: '-6px',
-              background: 'var(--accent)', color: '#fff',
-              borderRadius: '999px', fontSize: '.65rem', fontWeight: 700,
-              width: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>{activeFilterCount}</span>
+            <span className="keyword-filter-count">{activeFilterCount}</span>
           )}
           Filters
         </button>
@@ -125,57 +121,60 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
 
       {/* Collapsible filter panel */}
       {showFilters && (
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-          gap: '.75rem', padding: '1rem',
-          background: 'var(--surface-alt)', borderRadius: '10px',
-          border: '1px solid var(--border)',
-        }}>
+        <div className="keyword-filter-panel">
           {/* Date from */}
           <div>
-            <label style={labelStyle}>Year from</label>
+            <label className="keyword-field-label" htmlFor="keyword-date-from">Year from</label>
             <input
+              id="keyword-date-from"
               className="input" type="number"
               min={1990} max={currentYear}
               placeholder="e.g. 2020"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               disabled={disabled}
+              title="Filter papers from year"
             />
           </div>
           {/* Date to */}
           <div>
-            <label style={labelStyle}>Year to</label>
+            <label className="keyword-field-label" htmlFor="keyword-date-to">Year to</label>
             <input
+              id="keyword-date-to"
               className="input" type="number"
               min={1990} max={currentYear}
               placeholder={String(currentYear)}
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               disabled={disabled}
+              title="Filter papers to year"
             />
           </div>
           {/* Sort by */}
           <div>
-            <label style={labelStyle}>Sort by</label>
+            <label className="keyword-field-label" htmlFor="keyword-sort-by">Sort by</label>
             <select
+              id="keyword-sort-by"
               className="input"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               disabled={disabled}
+              title="Sort search results"
             >
               <option value="relevance">Relevance</option>
               <option value="date">Newest first</option>
             </select>
           </div>
           {/* Category */}
-          <div style={{ gridColumn: 'span 2' }}>
-            <label style={labelStyle}>Subject category</label>
+          <div className="keyword-category-field">
+            <label className="keyword-field-label" htmlFor="keyword-category">Subject category</label>
             <select
+              id="keyword-category"
               className="input"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               disabled={disabled}
+              title="Filter by subject category"
             >
               {CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>{c.label}</option>
@@ -184,10 +183,10 @@ export default function KeywordSearch({ disabled, onResult }: Props) {
           </div>
           {/* Clear filters */}
           {activeFilterCount > 0 && (
-            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+            <div className="keyword-clear-row">
               <button
                 className="btn btn-ghost"
-                style={{ fontSize: '.8rem' }}
+                title="Clear all filters"
                 onClick={() => { setDateFrom(''); setDateTo(''); setSortBy('relevance'); setCategory(''); }}
               >
                 Clear filters

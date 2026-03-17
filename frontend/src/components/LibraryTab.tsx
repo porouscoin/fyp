@@ -52,7 +52,14 @@ export default function LibraryTab() {
               className={`input-mode-pill library-pill${action === 'analyze' || (!action && false) ? ' active' : ''}${!selectedPaper ? ' pill-disabled' : ''}`}
               disabled={!selectedPaper}
               onClick={() => {
-                if (selectedPaper) router.push(`/search?analyze=${selectedPaper.arxiv_id}`);
+                if (!selectedPaper) return;
+                if (selectedPaper.arxiv_id) {
+                  router.push(`/analyze?arxiv=${encodeURIComponent(selectedPaper.arxiv_id)}`);
+                  return;
+                }
+                if (selectedPaper.pdf_url) {
+                  router.push(`/analyze?pdf=${encodeURIComponent(selectedPaper.pdf_url)}`);
+                }
               }}
             >
               Analyze

@@ -2,7 +2,8 @@
 
 import { useState, ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import Image from 'next/image';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import type { StatusData } from '@/lib/types';
 import StatusBar from './StatusBar';
@@ -63,7 +64,10 @@ interface Props {
 
 export default function DashboardShell({ children, status }: Props) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(searchParams.get('nav') === 'open');
+  const [trendsOpen, setTrendsOpen] = useState(false);
 
   const statusDot = !status
     ? 'loading'
@@ -88,9 +92,7 @@ export default function DashboardShell({ children, status }: Props) {
       <div className="dash-mobile-bar">
         <Link href="/" className="sidebar-brand">
           <div className="sidebar-logo-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-            </svg>
+            <Image src="/resembl.png" alt="resembl logo" width={46} height={46} className="sidebar-logo-img" />
           </div>
           <span className="sidebar-brand-text">resembl</span>
         </Link>
@@ -106,17 +108,26 @@ export default function DashboardShell({ children, status }: Props) {
       </div>
 
       {/* Sidebar — hover to expand */}
-      <aside className={`dash-sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+      <aside
+        className={`dash-sidebar ${mobileOpen ? 'mobile-open' : ''} ${sidebarOpen ? 'open' : ''}`}
+        onMouseEnter={() => setSidebarOpen(true)}
+      >
         {/* Brand */}
         <div className="sidebar-header">
           <Link href="/" className="sidebar-brand" onClick={() => setMobileOpen(false)}>
             <div className="sidebar-logo-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-              </svg>
+              <Image src="/resembl.png" alt="resembl logo" width={46} height={46} className="sidebar-logo-img" />
             </div>
             <span className="sidebar-brand-text">resembl</span>
           </Link>
+          <button
+            className="sidebar-collapse-btn"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
+            type="button"
+          >
+            &lt;
+          </button>
         </div>
 
         <div className="sidebar-section-label">Navigate</div>
@@ -147,12 +158,16 @@ export default function DashboardShell({ children, status }: Props) {
           })}
 
           {/* Trends group with sub-items */}
-          <div className="sidebar-trends-group">
-            <Link
-              href="/trends/topics"
+          <div className={`sidebar-trends-group ${trendsOpen ? 'open' : ''}`}>
+            <button
+              type="button"
               className={`sidebar-nav-btn ${onTrends ? 'active' : ''}`}
               title="Trends"
-              onClick={() => setMobileOpen(false)}
+              onClick={() => {
+                setTrendsOpen((current) => !current);
+                setMobileOpen(false);
+                setSidebarOpen(true);
+              }}
             >
               <span className="sidebar-nav-icon">{TRENDS_ICON}</span>
               <span className="sidebar-nav-text">Trends</span>
@@ -163,7 +178,7 @@ export default function DashboardShell({ children, status }: Props) {
                   transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                 />
               )}
-            </Link>
+            </button>
             <div className="sidebar-sub-nav">
               {TRENDS_SUB_ITEMS.map((sub) => (
                 <Link

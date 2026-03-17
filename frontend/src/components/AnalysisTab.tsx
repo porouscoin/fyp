@@ -8,6 +8,7 @@ import KeywordSearch from './KeywordSearch';
 import PdfUpload from './PdfUpload';
 import ArxivAnalyze from './ArxivAnalyze';
 import QuerySearch from './QuerySearch';
+import FuturisticHomeBackground from './FuturisticHomeBackground';
 
 type InputMode = 'keywords' | 'query' | 'upload' | 'arxiv';
 
@@ -27,7 +28,12 @@ const paperItem = {
   animate: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] as const } },
 };
 
-export default function AnalysisTab({ status }: { status: StatusData | null }) {
+interface AnalysisTabProps {
+  status: StatusData | null;
+  showFuturisticBackground?: boolean;
+}
+
+export default function AnalysisTab({ status, showFuturisticBackground = false }: AnalysisTabProps) {
   const [mode, setMode] = useState<InputMode>('keywords');
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -42,9 +48,24 @@ export default function AnalysisTab({ status }: { status: StatusData | null }) {
   };
 
   const hasResults = !!(searchResult?.papers && searchResult.papers.length > 0) || !!searchResult?.error;
+  const showBackground = showFuturisticBackground;
 
   return (
-    <div className={`analysis-tab-root ${hasResults ? 'has-results' : ''}`}>
+    <div className={`analysis-tab-root ${hasResults ? 'has-results' : ''} ${showFuturisticBackground ? 'futuristic-home' : ''}`}>
+      <AnimatePresence>
+        {showBackground && (
+          <motion.div
+            className="futuristic-bg-layer"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <FuturisticHomeBackground />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Search zone — vertically above center when no results */}
       <div className="search-zone">
         {/* Centered Pill Bar */}
