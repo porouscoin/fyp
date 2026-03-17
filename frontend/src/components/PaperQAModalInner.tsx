@@ -35,6 +35,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pdfScrollRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const pdfProxyUrl = useMemo(() => {
@@ -52,6 +53,45 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    const root = pdfScrollRef.current;
+    if (!root || numPages === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestPage = currentPage;
+        let bestRatio = 0;
+
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const target = entry.target as HTMLElement;
+          const id = target.id || '';
+          const page = Number(id.replace('qa-page-', ''));
+          if (!Number.isFinite(page)) continue;
+
+          if (entry.intersectionRatio > bestRatio) {
+            bestRatio = entry.intersectionRatio;
+            bestPage = page;
+          }
+        }
+
+        if (bestRatio > 0 && bestPage !== currentPage) {
+          setCurrentPage(bestPage);
+        }
+      },
+      {
+        root,
+        threshold: [0.25, 0.5, 0.75],
+      },
+    );
+
+    for (const [, el] of pageRefs.current) {
+      observer.observe(el);
+    }
+
+    return () => observer.disconnect();
+  }, [numPages, currentPage]);
 
   // Pre-generate embeddings as soon as the modal opens (polling approach)
   useEffect(() => {
@@ -275,27 +315,6 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
     >
-      {/* Top Bar */}
-      <div className="qa-topbar">
-        <div className="qa-topbar-left">
-          <div className="qa-topbar-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-            </svg>
-          </div>
-          <div className="qa-topbar-info">
-            <span className="qa-topbar-label">Paper Q&A</span>
-            <span className="qa-topbar-title">{title}</span>
-          </div>
-        </div>
-        <button className="qa-topbar-close" onClick={onClose}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-          <span>Close</span>
-        </button>
-      </div>
-
       <div className="qa-split-container">
         {/* ════ LEFT: PDF Viewer ════ */}
         <div className="qa-pdf-panel">
@@ -319,7 +338,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
             )}
           </div>
 
-          <div className="qa-pdf-scroll">
+          <div className="qa-pdf-scroll" ref={pdfScrollRef}>
             {pdfError ? (
               <div className="qa-pdf-error">
                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -364,31 +383,38 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
         {/* ════ RIGHT: Chat Panel ════ */}
         <div className="qa-chat-panel">
           <div className="qa-chat-header">
-            <div className="qa-chat-header-icon">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-            </div>
-            <div>
-              <h3 className="qa-chat-header-title">Ask Questions</h3>
-              <p className="qa-chat-header-sub">AI-powered Q&A with source citations</p>
-              <div className="qa-mode-toggle">
-                <button
-                  className={`qa-mode-btn ${mode === 'concise' ? 'active' : ''}`}
-                  onClick={() => setMode('concise')}
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h6"/></svg>
-                  Concise
-                </button>
-                <button
-                  className={`qa-mode-btn ${mode === 'detailed' ? 'active' : ''}`}
-                  onClick={() => setMode('detailed')}
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-                  Detailed
-                </button>
+            <div className="qa-chat-header-main">
+              <div className="qa-chat-header-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </div>
+              <div>
+                <h3 className="qa-chat-header-title">Ask Questions</h3>
+                <p className="qa-chat-header-sub">AI-powered Q&A with source citations</p>
+                <div className="qa-mode-toggle">
+                  <button
+                    className={`qa-mode-btn ${mode === 'concise' ? 'active' : ''}`}
+                    onClick={() => setMode('concise')}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h6"/></svg>
+                    Concise
+                  </button>
+                  <button
+                    className={`qa-mode-btn ${mode === 'detailed' ? 'active' : ''}`}
+                    onClick={() => setMode('detailed')}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                    Detailed
+                  </button>
+                </div>
               </div>
             </div>
+            <button className="qa-chat-close" onClick={onClose} aria-label="Close Q&A">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
           </div>
 
           <div className="qa-chat-area">

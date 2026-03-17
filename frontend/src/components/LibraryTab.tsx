@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLibrary, LibraryPaper } from '@/lib/LibraryContext';
-import PaperSummaryModal from './PaperSummaryModal';
 import PaperQAModal from './PaperQAModal';
 
-type Action = 'analyze' | 'ask' | 'summarize' | null;
+type Action = 'analyze' | 'ask' | null;
 
 export default function LibraryTab() {
   const { papers, removePaper } = useLibrary();
@@ -72,9 +71,16 @@ export default function LibraryTab() {
               Ask
             </button>
             <button
-              className={`input-mode-pill library-pill${action === 'summarize' ? ' active' : ''}${!selectedPaper ? ' pill-disabled' : ''}`}
+              className={`input-mode-pill library-pill${!selectedPaper ? ' pill-disabled' : ''}`}
               disabled={!selectedPaper}
-              onClick={() => handleAction('summarize')}
+              onClick={() => {
+                if (!selectedPaper) return;
+                const params = new URLSearchParams();
+                if (selectedPaper.arxiv_id) params.set('arxiv', selectedPaper.arxiv_id);
+                if (selectedPaper.pdf_url) params.set('pdf', selectedPaper.pdf_url);
+                params.set('title', selectedPaper.title);
+                router.push(`/paper-summary?${params.toString()}`);
+              }}
             >
               Summarize
             </button>
@@ -182,17 +188,6 @@ export default function LibraryTab() {
           })}
         </motion.div>
       )}
-
-      {/* Summary Modal */}
-      {action === 'summarize' && selectedPaper && (
-        <PaperSummaryModal
-          arxivId={selectedPaper.arxiv_id || null}
-          pdfUrl={selectedPaper.pdf_url || null}
-          title={selectedPaper.title}
-          onClose={() => setAction(null)}
-        />
-      )}
-
       {/* Q&A Modal */}
       {action === 'ask' && selectedPaper && (
         <PaperQAModal

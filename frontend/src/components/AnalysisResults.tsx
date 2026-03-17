@@ -7,10 +7,6 @@ import { apiJsonPost } from '@/lib/api';
 import PaperList from './PaperList';
 import NetworkGraph from './NetworkGraph';
 import WordcloudModal from './WordcloudModal';
-import SummaryPanel from './SummaryPanel';
-import PaperSummaryModal from './PaperSummaryModal';
-import PaperQAModal from './PaperQAModal';
-import MultiPaperQAModal from './MultiPaperQAModal';
 
 export default function AnalysisResults({
   result,
@@ -21,12 +17,9 @@ export default function AnalysisResults({
   onBack: () => void;
   onAnalyzePaper?: (arxivId: string) => void;
 }) {
-  const [activeSection, setActiveSection] = useState<'papers' | 'graph' | 'summary'>('papers');
+  const [activeSection, setActiveSection] = useState<'papers' | 'graph'>('papers');
   const [wordcloudModal, setWordcloudModal] = useState<{ clusterId: string; base64: string } | null>(null);
   const [wordclouds, setWordclouds] = useState(result.wordclouds);
-  const [showMainSummary, setShowMainSummary] = useState(false);
-  const [showMainQA, setShowMainQA] = useState(false);
-  const [showCompare, setShowCompare] = useState(false);
 
   // Background load remaining wordclouds
   const loadMore = useCallback(async () => {
@@ -41,10 +34,10 @@ export default function AnalysisResults({
   }, [result.assigned_cluster]);
 
   return (
-    <div>
+    <div className="analyze-results-root">
       {/* Back button */}
       <motion.button
-        className="btn btn-secondary"
+        className="btn btn-secondary analyze-back-btn"
         onClick={onBack}
         style={{ marginBottom: '1.5rem' }}
         initial={{ opacity: 0, x: -12 }}
@@ -52,12 +45,12 @@ export default function AnalysisResults({
         transition={{ duration: 0.3 }}
         whileHover={{ x: -3 }}
       >
-        ← Back to Search
+        ← Back to Library
       </motion.button>
 
       {/* Paper Info */}
       <motion.div
-        className="card"
+        className="card analyze-results-main-card"
         style={{ marginBottom: '1.5rem' }}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -86,33 +79,6 @@ export default function AnalysisResults({
             {result.top_similar_papers.length} similar papers
           </span>
         </div>
-        <div className="paper-actions">
-          {(result.arxiv_id || result.pdf_url) && (
-            <button
-              className="btn-action-summarize"
-              onClick={() => setShowMainSummary(true)}
-            >
-              Summarize
-            </button>
-          )}
-          {(result.arxiv_id || result.pdf_url) && (
-            <button
-              className="btn-action-qa"
-              onClick={() => setShowMainQA(true)}
-            >
-              Ask Questions
-            </button>
-          )}
-          {result.top_similar_papers.length >= 2 && (
-            <button
-              className="btn-action-qa"
-              style={{ fontSize: '.8rem' }}
-              onClick={() => setShowCompare(true)}
-            >
-              Compare Papers
-            </button>
-          )}
-        </div>
       </motion.div>
 
       {/* Section Navigation */}
@@ -130,18 +96,12 @@ export default function AnalysisResults({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span>Network</span>
         </button>
-        <button className={`section-nav-btn ${activeSection === 'summary' ? 'active' : ''}`} onClick={() => setActiveSection('summary')}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
-          <span>Summary</span>
-        </button>
       </motion.div>
 
       {/* Content */}
       {activeSection === 'papers' && (
         <PaperList
           papers={result.top_similar_papers}
-          onAnalyzePaper={onAnalyzePaper}
-          showActions={true}
         />
       )}
       {activeSection === 'graph' && (
@@ -154,10 +114,6 @@ export default function AnalysisResults({
           onWordcloudClick={(cid, b64) => setWordcloudModal({ clusterId: cid, base64: b64 })}
         />
       )}
-      {activeSection === 'summary' && (
-        <SummaryPanel arxivId={result.arxiv_id} pdfUrl={result.pdf_url} title={result.paper_title} />
-      )}
-
       {/* Wordcloud Modal */}
       {wordcloudModal && (
         <WordcloudModal
@@ -165,34 +121,6 @@ export default function AnalysisResults({
           base64={wordcloudModal.base64}
           topicName={result.cluster_topics[wordcloudModal.clusterId] || `Cluster ${wordcloudModal.clusterId}`}
           onClose={() => setWordcloudModal(null)}
-        />
-      )}
-
-      {/* Main Paper Summary Modal */}
-      {showMainSummary && (
-        <PaperSummaryModal
-          arxivId={result.arxiv_id}
-          pdfUrl={result.pdf_url}
-          title={result.paper_title}
-          onClose={() => setShowMainSummary(false)}
-        />
-      )}
-
-      {/* Main Paper Q&A Modal */}
-      {showMainQA && (
-        <PaperQAModal
-          arxivId={result.arxiv_id || null}
-          pdfUrl={result.pdf_url || null}
-          title={result.paper_title}
-          onClose={() => setShowMainQA(false)}
-        />
-      )}
-
-      {/* Compare Papers Modal */}
-      {showCompare && (
-        <MultiPaperQAModal
-          papers={result.top_similar_papers}
-          onClose={() => setShowCompare(false)}
         />
       )}
     </div>

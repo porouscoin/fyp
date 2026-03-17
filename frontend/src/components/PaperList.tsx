@@ -1,156 +1,82 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { apiJsonPost } from '@/lib/api';
+import { useState } from 'react';
+import { useLibrary } from '@/lib/LibraryContext';
 import type { Paper } from '@/lib/types';
-import PaperSummaryModal from './PaperSummaryModal';
-import PaperQAModal from './PaperQAModal';
-import MultiPaperQAModal from './MultiPaperQAModal';
 
 const PAGE_SIZE = 10;
 
 interface Props {
   papers: Paper[];
-  onAnalyzePaper?: (arxivId: string) => void;
-  showActions?: boolean;
 }
 
-export default function PaperList({ papers, onAnalyzePaper, showActions = true }: Props) {
+export default function PaperList({ papers }: Props) {
+  const { addPaper, isInLibrary } = useLibrary();
   const [page, setPage] = useState(0);
-  const [abstracts, setAbstracts] = useState<Record<string, string>>({});
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [summarizePaper, setSummarizePaper] = useState<Paper | null>(null);
-  const [qaPaper, setQaPaper] = useState<Paper | null>(null);
-  const [showCompare, setShowCompare] = useState(false);
 
   const totalPages = Math.ceil(papers.length / PAGE_SIZE);
   const visible = papers.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
-  const loadAbstract = useCallback(async (arxivId: string) => {
-    if (abstracts[arxivId]) {
-      setExpandedId(expandedId === arxivId ? null : arxivId);
-      return;
-    }
-    setExpandedId(arxivId);
-    try {
-      const res = await apiJsonPost<{ success: boolean; abstract: string }>('/load-abstract', { arxiv_id: arxivId });
-      setAbstracts((prev) => ({ ...prev, [arxivId]: res.abstract || 'Abstract not available.' }));
-    } catch {
-      setAbstracts((prev) => ({ ...prev, [arxivId]: 'Failed to load abstract.' }));
-    }
-  }, [abstracts, expandedId]);
-
   return (
-    <div className="card">
+    <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.75rem' }}>
-        <h3 className="card-title" style={{ margin: 0 }}>Similar Papers ({papers.length})</h3>
-        {papers.length >= 2 && (
-          <button
-            className="btn-action-qa"
-            style={{ fontSize: '.75rem', padding: '.3rem .7rem' }}
-            onClick={() => setShowCompare(true)}
-          >
-            Compare Papers
-          </button>
-        )}
+        <h3 className="results-list-heading" style={{ margin: 0 }}>Similar Papers ({papers.length})</h3>
       </div>
 
+      <div className="results-list">
       {visible.map((paper) => (
-        <div key={paper.rank} className="paper-item">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
-            <div style={{ flex: 1 }}>
-              <div className="paper-title">
-                <span style={{ color: 'var(--text-light)', marginRight: '.5rem', fontWeight: 400 }}>#{paper.rank}</span>
-                {paper.title}
-              </div>
-              <div className="paper-meta">
-                {paper.authors.join(', ')} · {paper.published}
-              </div>
-            </div>
-            {paper.similarity !== undefined && (
-              <span className="similarity-badge">{(paper.similarity * 100).toFixed(0)}%</span>
-            )}
-          </div>
-
-          {/* Abstract */}
-          {paper.arxiv_id && (
-            <button
-              className="btn btn-ghost"
-              style={{ fontSize: '.8rem', padding: '.25rem .5rem', marginTop: '.5rem' }}
-              onClick={() => loadAbstract(paper.arxiv_id)}
-            >
-              {expandedId === paper.arxiv_id ? '▲ Hide abstract' : '▼ Show abstract'}
-            </button>
-          )}
-          {expandedId === paper.arxiv_id && abstracts[paper.arxiv_id] && (
-            <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', marginTop: '.5rem', lineHeight: 1.6 }}>
-              {abstracts[paper.arxiv_id]}
-            </p>
-          )}
-
-          {/* Links + Action Buttons */}
-          <div className="paper-actions">
-            {showActions && paper.arxiv_id && onAnalyzePaper && (
-              <button
-                className="btn-action-analyze"
-                onClick={() => onAnalyzePaper(paper.arxiv_id)}
-              >
-                Analyze
-              </button>
-            )}
-            {showActions && (paper.arxiv_id || paper.pdf_url) && (
-              <button
-                className="btn-action-summarize"
-                onClick={() => setSummarizePaper(paper)}
-              >
-                Summarize
-              </button>
-            )}
-            {showActions && (paper.arxiv_id || paper.pdf_url) && (
-              <button
-                className="btn-action-qa"
-                onClick={() => setQaPaper(paper)}
-              >
-                Ask
-              </button>
-            )}
+        <div key={paper.rank} className="result-card">
+          <div className="result-card-corner-btns">
             {paper.arxiv_id && (
-              <a href={`https://arxiv.org/abs/${paper.arxiv_id}`} target="_blank" rel="noopener noreferrer"
-                className="btn btn-secondary" style={{ fontSize: '.75rem', padding: '.35rem .6rem' }}>
-                ArXiv ↗
+              <a
+                href={`https://arxiv.org/abs/${paper.arxiv_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="corner-btn"
+                aria-label="View on ArXiv"
+                data-tooltip="View on ArXiv"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M7 17L17 7"/><path d="M7 7h10v10"/>
+                </svg>
               </a>
             )}
+            {(paper.arxiv_id || paper.pdf_url) && (
+              <button
+                className={`corner-btn ${isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'corner-btn-done' : ''}`}
+                onClick={() => {
+                  if (paper.arxiv_id || paper.pdf_url) {
+                    const key = paper.arxiv_id || paper.pdf_url;
+                    if (key && !isInLibrary(key)) addPaper(paper);
+                  }
+                }}
+                aria-label={isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'In Library' : 'Add to Library'}
+                data-tooltip={isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'In Library' : 'Add to Library'}
+              >
+                {isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                )}
+              </button>
+            )}
           </div>
+          <div className="result-card-title">
+            <span style={{ color: 'var(--text-light)', marginRight: '.5rem', fontWeight: 400 }}>#{paper.rank}</span>
+            {paper.title}
+          </div>
+          <div className="result-card-meta">
+            {paper.authors.join(', ')} · {paper.published}
+            {paper.similarity !== undefined ? ` · ${(paper.similarity * 100).toFixed(0)}% match` : ''}
+          </div>
+          <p className="result-card-abstract">{paper.abstract}</p>
         </div>
       ))}
-
-      {/* Paper Summary Modal */}
-      {summarizePaper && (
-        <PaperSummaryModal
-          arxivId={summarizePaper.arxiv_id || null}
-          pdfUrl={summarizePaper.pdf_url || null}
-          title={summarizePaper.title}
-          onClose={() => setSummarizePaper(null)}
-        />
-      )}
-
-      {/* Paper Q&A Modal */}
-      {qaPaper && (
-        <PaperQAModal
-          arxivId={qaPaper.arxiv_id || null}
-          pdfUrl={qaPaper.pdf_url || null}
-          title={qaPaper.title}
-          onClose={() => setQaPaper(null)}
-        />
-      )}
-
-      {/* Compare Papers Modal */}
-      {showCompare && (
-        <MultiPaperQAModal
-          papers={papers}
-          onClose={() => setShowCompare(false)}
-        />
-      )}
+      </div>
 
       {/* Pagination */}
       {totalPages > 1 && (
