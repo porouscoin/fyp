@@ -42,107 +42,67 @@ export default function QuerySearch({ disabled, onResult }: Props) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Description */}
-      <p style={{ fontSize: '.85rem', color: 'var(--text-muted)', margin: 0 }}>
-        Describe what you&apos;re looking for in plain English — topics, timeframe, or any other context.
-        The AI will extract the best search parameters automatically.
-      </p>
-
-      {/* Example chips */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}>
-        {[
-          'papers on diffusion models for image generation from 2022 to 2024',
-          'latest research on large language model hallucinations',
-          'graph neural networks applied to drug discovery',
-        ].map((ex) => (
-          <button
-            key={ex}
-            onClick={() => setQuery(ex)}
-            disabled={disabled || loading}
-            style={{
-              padding: '4px 10px',
-              fontSize: '.75rem',
-              borderRadius: '999px',
-              border: '1px solid var(--border)',
-              background: 'var(--surface-alt)',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              transition: 'border-color .15s',
-            }}
-          >
-            {ex}
-          </button>
-        ))}
-      </div>
-
-      {/* Text area + results count */}
-      <div style={{ display: 'flex', gap: '.75rem', alignItems: 'flex-end' }}>
-        <div style={{ flex: 1 }}>
-          <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '.5rem' }}>
-            Your query
-          </label>
-          <textarea
-            className="input"
-            rows={3}
-            placeholder="e.g., I want papers about transformer models for medical imaging, published after 2021"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleSearch();
-            }}
-            disabled={disabled || loading}
-            style={{ resize: 'vertical', lineHeight: 1.5 }}
-          />
-          <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>Ctrl+Enter to search</span>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', alignItems: 'flex-end' }}>
-          <div style={{ width: '90px' }}>
-            <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '.5rem' }}>
-              Results
-            </label>
+    <div className="query-search-root">
+      {/* Search row + results + action */}
+      <div className="query-search-controls-row">
+        <div className="query-search-bar-wrap">
+          <div className="search-bar-row query-search-bar-row">
             <input
-              className="input"
-              type="number"
-              min={1}
-              max={100}
-              value={maxResults}
-              onChange={(e) => setMaxResults(Number(e.target.value))}
+              id="query-search-text"
+              className="search-bar-input query-search-input"
+              placeholder="e.g., I want papers about transformer models for medical imaging, published after 2021"
+              aria-label="AI query"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               disabled={disabled || loading}
             />
+            <button
+              className="search-bar-btn"
+              onClick={handleSearch}
+              disabled={disabled || loading || !query.trim()}
+              aria-label="Search with AI query"
+            >
+              {loading ? <span className="spinner" /> : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+              )}
+            </button>
           </div>
-          <button
-            className="btn btn-primary"
-            onClick={handleSearch}
-            disabled={disabled || loading || !query.trim()}
-            style={{ whiteSpace: 'nowrap' }}
-          >
-            {loading ? (
-              <>
-                <span className="spinner" style={{ width: 14, height: 14 }} />
-                <span style={{ marginLeft: '.5rem' }}>Searching…</span>
-              </>
-            ) : (
-              'Search'
-            )}
-          </button>
+        </div>
+
+        <div className="query-results-box">
+          <label className="query-field-label" htmlFor="query-max-results">
+            Results
+          </label>
+          <input
+            id="query-max-results"
+            className="input query-results-input"
+            type="number"
+            min={1}
+            max={100}
+            value={maxResults}
+            onChange={(e) => setMaxResults(Number(e.target.value))}
+            disabled={disabled || loading}
+          />
         </div>
       </div>
 
       {/* Parsed parameters chip row */}
       {parsed && !loading && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem', alignItems: 'center' }}>
-          <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>Interpreted as:</span>
+        <div className="query-parsed-row">
+          <span className="query-parsed-label">Interpreted as:</span>
           {parsed.keywords && (
-            <span style={chipStyle('var(--primary)')}>🔑 {parsed.keywords}</span>
+            <span className="query-parsed-chip query-parsed-chip-keyword">🔑 {parsed.keywords}</span>
           )}
           {(parsed.date_from || parsed.date_to) && (
-            <span style={chipStyle('var(--accent)')}>
+            <span className="query-parsed-chip query-parsed-chip-date">
               📅 {parsed.date_from ?? '…'} – {parsed.date_to ?? 'present'}
             </span>
           )}
           {parsed.sort_by && (
-            <span style={chipStyle('var(--text-muted)')}>
+            <span className="query-parsed-chip query-parsed-chip-sort">
               {parsed.sort_by === 'date' ? '🕒 sorted by date' : '⭐ sorted by relevance'}
             </span>
           )}
@@ -150,15 +110,4 @@ export default function QuerySearch({ disabled, onResult }: Props) {
       )}
     </div>
   );
-}
-
-function chipStyle(color: string): React.CSSProperties {
-  return {
-    padding: '3px 10px',
-    fontSize: '.75rem',
-    borderRadius: '999px',
-    border: `1px solid ${color}`,
-    color: color,
-    background: 'transparent',
-  };
 }

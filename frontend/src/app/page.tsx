@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion, useInView, useScroll, useTransform, AnimatePresence } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -13,7 +14,7 @@ const features = [
     title: 'Find Similar Papers',
     description:
       'Search by keywords, upload PDFs, or paste ArXiv IDs to discover semantically related research using AI-powered embeddings.',
-    link: '/dashboard?tab=analysis',
+    link: '/search',
     color: '#0891b2',
     gradient: 'linear-gradient(135deg, #0891b2, #06b6d4)',
   },
@@ -22,7 +23,7 @@ const features = [
     title: 'AI Paper Summaries',
     description:
       'Generate comprehensive section-by-section summaries of any research paper, streamed in real-time.',
-    link: '/dashboard?tab=analysis',
+    link: '/library',
     color: '#0d9488',
     gradient: 'linear-gradient(135deg, #0d9488, #10b981)',
   },
@@ -31,7 +32,7 @@ const features = [
     title: 'Smart Paper Q&A',
     description:
       'Ask questions about any paper and get answers with source citations and inline PDF highlighting.',
-    link: '/dashboard?tab=analysis',
+    link: '/library',
     color: '#6366f1',
     gradient: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
   },
@@ -40,7 +41,7 @@ const features = [
     title: 'Research Trends',
     description:
       'Visualize publication trends, track topic momentum, and forecast future research directions.',
-    link: '/dashboard?tab=trends',
+    link: '/trends',
     color: '#f59e0b',
     gradient: 'linear-gradient(135deg, #f59e0b, #f97316)',
   },
@@ -49,7 +50,7 @@ const features = [
     title: 'Network Visualization',
     description:
       'Explore interactive force-directed graphs revealing how papers cluster by topic and similarity.',
-    link: '/dashboard?tab=analysis',
+    link: '/search',
     color: '#ec4899',
     gradient: 'linear-gradient(135deg, #ec4899, #f43f5e)',
   },
@@ -58,7 +59,7 @@ const features = [
     title: 'Venue Analysis',
     description:
       'Discover top venues, topic specialization heatmaps, and detailed venue-level research patterns.',
-    link: '/dashboard?tab=trends',
+    link: '/trends',
     color: '#8b5cf6',
     gradient: 'linear-gradient(135deg, #8b5cf6, #a855f7)',
   },
@@ -547,14 +548,16 @@ export default function LandingPage() {
       {/* ─── Navigation ─── */}
       <nav className={`landing-nav ${scrolled ? 'landing-nav-scrolled' : ''}`}>
         <div className="landing-nav-brand">
-          <div className="navbar-logo">🔬</div>
+          <div className="navbar-logo">
+            <Image src="/resembl.png" alt="resembl logo" width={48} height={48} className="navbar-logo-img" />
+          </div>
           <span className="navbar-title">resembl</span>
         </div>
         <div className={`landing-nav-links ${mobileMenuOpen ? 'landing-nav-open' : ''}`}>
           <a href="#features" className="landing-nav-link" onClick={() => setMobileMenuOpen(false)}>Features</a>
           <a href="#how-it-works" className="landing-nav-link" onClick={() => setMobileMenuOpen(false)}>How it works</a>
-          <Link href="/dashboard" className="btn btn-primary landing-btn-sm" onClick={() => setMobileMenuOpen(false)}>
-            Open Dashboard
+          <Link href="/search?nav=open" className="btn btn-primary landing-btn-sm" onClick={() => setMobileMenuOpen(false)}>
+            Get Started
           </Link>
         </div>
         <button
@@ -632,7 +635,7 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
           >
-            <Link href="/dashboard" className="btn-hero-primary">
+            <Link href="/search?nav=open" className="btn-hero-primary">
               <span>Get Started</span>
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                 <path d="M7 4l8 6-8 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -780,7 +783,7 @@ export default function LandingPage() {
           <p className="cta-subheading">
             Start analyzing papers, discovering connections, and gaining insights in minutes.
           </p>
-          <Link href="/dashboard" className="btn-hero-primary">
+          <Link href="/search?nav=open" className="btn-hero-primary">
             <span>Start Analyzing Papers</span>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
               <path d="M7 4l8 6-8 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -793,7 +796,9 @@ export default function LandingPage() {
       <footer className="landing-footer">
         <div className="footer-content">
           <div className="footer-brand">
-            <div className="navbar-logo">🔬</div>
+            <div className="navbar-logo">
+              <Image src="/resembl.png" alt="resembl logo" width={48} height={48} className="navbar-logo-img" />
+            </div>
             <span className="navbar-title">resembl</span>
           </div>
           <p className="footer-copy">&copy; 2026 resembl. Research paper analysis platform.</p>
