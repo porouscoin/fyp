@@ -156,10 +156,8 @@ export default function CompareFromLibrary() {
     { label: 'Limitations', q: 'What are the limitations discussed in each paper?' },
   ];
 
-  const statusDot = (s: PrepStatus): React.CSSProperties => ({
-    width: '8px', height: '8px', borderRadius: '50%', display: 'inline-block', flexShrink: 0,
-    background: s === 'ready' ? '#4fd18e' : s === 'error' ? '#f74f4f' : s === 'processing' ? '#f7a24f' : 'var(--border)',
-  });
+  const statusClass = (s: PrepStatus) =>
+    `compare-status-dot ${s === 'ready' ? 'ready' : s === 'error' ? 'error' : s === 'processing' ? 'processing' : 'idle'}`;
   const statusLabel = (s: PrepStatus) =>
     s === 'ready' ? 'Ready' : s === 'processing' ? 'Preparing...' : s === 'error' ? 'Error' : 'Waiting';
 
@@ -169,7 +167,7 @@ export default function CompareFromLibrary() {
       <div className="compare-header">
         <h2 className="compare-title">Compare Papers</h2>
         {bothSelected && (
-          <button className="btn btn-ghost" onClick={handleReset} style={{ fontSize: '.82rem' }}>
+          <button className="btn btn-ghost compare-reset-btn" onClick={handleReset}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
             Start over
           </button>
@@ -180,17 +178,16 @@ export default function CompareFromLibrary() {
       <div className="compare-slots">
         {/* Slot A */}
         <div
-          className={`compare-slot ${picking === 'A' ? 'active' : ''}`}
-          style={{ borderColor: picking === 'A' ? COLOR_A : undefined }}
+          className={`compare-slot compare-slot-a ${picking === 'A' ? 'is-picking' : ''} ${paperA ? 'has-paper' : 'is-empty'}`}
           onClick={() => { if (!paperA) { setPicking('A'); } }}
         >
-          <div className="compare-slot-badge" style={{ background: COLOR_A }}>A</div>
+          <div className="compare-slot-badge compare-slot-badge-a">A</div>
           <div className="compare-slot-body">
             {paperA ? (
               <>
                 <span className="compare-slot-title">{paperA.title}</span>
                 <div className="compare-slot-meta">
-                  <span style={statusDot(statusA)} /> {statusLabel(statusA)}
+                  <span className={statusClass(statusA)} /> {statusLabel(statusA)}
                   {paperA.authors.length > 0 && <span className="compare-slot-authors">{paperA.authors.slice(0, 2).join(', ')}{paperA.authors.length > 2 ? ' et al.' : ''}</span>}
                 </div>
               </>
@@ -213,17 +210,16 @@ export default function CompareFromLibrary() {
 
         {/* Slot B */}
         <div
-          className={`compare-slot ${picking === 'B' ? 'active' : ''}`}
-          style={{ borderColor: picking === 'B' ? COLOR_B : undefined }}
+          className={`compare-slot compare-slot-b ${picking === 'B' ? 'is-picking' : ''} ${paperB ? 'has-paper' : 'is-empty'}`}
           onClick={() => { if (!paperB) { setPicking('B'); } }}
         >
-          <div className="compare-slot-badge" style={{ background: COLOR_B }}>B</div>
+          <div className="compare-slot-badge compare-slot-badge-b">B</div>
           <div className="compare-slot-body">
             {paperB ? (
               <>
                 <span className="compare-slot-title">{paperB.title}</span>
                 <div className="compare-slot-meta">
-                  <span style={statusDot(statusB)} /> {statusLabel(statusB)}
+                  <span className={statusClass(statusB)} /> {statusLabel(statusB)}
                   {paperB.authors.length > 0 && <span className="compare-slot-authors">{paperB.authors.slice(0, 2).join(', ')}{paperB.authors.length > 2 ? ' et al.' : ''}</span>}
                 </div>
               </>
@@ -257,8 +253,8 @@ export default function CompareFromLibrary() {
               <button className="btn btn-ghost btn-sm" onClick={() => setPicking(null)}>Cancel</button>
             </div>
             {libraryPapers.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
-                <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>Your library is empty. Add papers from the Home page first.</p>
+              <div className="compare-empty-library">
+                <p>Your library is empty. Add papers from the Home page first.</p>
                 <button className="library-add-btn" onClick={() => router.push('/search')}>Go to Home</button>
               </div>
             ) : (
@@ -270,13 +266,12 @@ export default function CompareFromLibrary() {
                   return (
                     <div
                       key={paper.arxiv_id}
-                      className={`compare-search-item ${isDisabled ? 'selected' : ''}`}
+                      className={`compare-search-item ${isDisabled ? 'selected is-disabled' : ''}`}
                       onClick={() => { if (!isDisabled) selectFromLibrary(paper); }}
-                      style={{ opacity: isDisabled ? 0.5 : 1, cursor: isDisabled ? 'not-allowed' : 'pointer' }}
                     >
                       <div className="compare-search-item-title">
-                        {isA && <span style={{ color: COLOR_A, fontWeight: 700, marginRight: '.3rem' }}>A</span>}
-                        {isB && <span style={{ color: COLOR_B, fontWeight: 700, marginRight: '.3rem' }}>B</span>}
+                        {isA && <span className="compare-item-marker compare-item-marker-a">A</span>}
+                        {isB && <span className="compare-item-marker compare-item-marker-b">B</span>}
                         {paper.title}
                       </div>
                       <div className="compare-search-item-meta">
@@ -295,7 +290,7 @@ export default function CompareFromLibrary() {
       {error && (
         <div className="compare-error">
           {error}
-          <button onClick={() => setError('')} style={{ background: 'none', border: 'none', color: '#f74f4f', cursor: 'pointer', marginLeft: '.5rem', fontWeight: 600 }}>x</button>
+          <button onClick={() => setError('')} className="compare-error-close">x</button>
         </div>
       )}
 
@@ -307,11 +302,11 @@ export default function CompareFromLibrary() {
           className="compare-chat"
         >
           <div className="compare-chat-status">
-            <span style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
-              <span style={statusDot(statusA)} /> Paper A: {statusLabel(statusA)}
+            <span className="compare-chat-status-item">
+              <span className={statusClass(statusA)} /> Paper A: {statusLabel(statusA)}
             </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
-              <span style={statusDot(statusB)} /> Paper B: {statusLabel(statusB)}
+            <span className="compare-chat-status-item">
+              <span className={statusClass(statusB)} /> Paper B: {statusLabel(statusB)}
             </span>
           </div>
 
@@ -331,7 +326,7 @@ export default function CompareFromLibrary() {
           <div className="compare-chat-messages">
             {messages.length === 0 && (
               <div className="compare-chat-empty">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: .3 }}>
+                <svg className="compare-chat-empty-icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 </svg>
                 <p>{bothReady ? 'Both papers are ready — ask a question to compare them.' : 'Preparing paper embeddings...'}</p>
@@ -349,14 +344,14 @@ export default function CompareFromLibrary() {
                   <div className="compare-msg-assistant">
                     <ReactMarkdown>{msg.content}</ReactMarkdown>
                     {msg.sources && msg.sources.length > 0 && (
-                      <details style={{ marginTop: '.75rem' }}>
-                        <summary style={{ fontSize: '.75rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                      <details className="compare-sources-details">
+                        <summary className="compare-sources-summary">
                           {msg.sources.length} source excerpt{msg.sources.length !== 1 ? 's' : ''}
                         </summary>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', marginTop: '.5rem' }}>
+                        <div className="compare-sources-list">
                           {msg.sources.map((s: MultiQASource, si: number) => (
-                            <div key={si} className="compare-source-excerpt" style={{ borderLeftColor: s.paper_label === 'A' ? COLOR_A : COLOR_B }}>
-                              <span style={{ fontWeight: 600, color: 'var(--text)' }}>[{s.index}] p.{s.page}</span>{' '}
+                            <div key={si} className={`compare-source-excerpt source-${s.paper_label?.toLowerCase() || 'a'}`}>
+                              <span className="compare-source-citation">[{s.index}] p.{s.page}</span>{' '}
                               {s.snippet}
                             </div>
                           ))}
@@ -383,14 +378,12 @@ export default function CompareFromLibrary() {
               placeholder={!bothReady ? 'Waiting for papers to be ready...' : 'Ask something to compare these papers...'}
               value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
               disabled={!bothReady || loading}
-              className="input"
-              style={{ flex: 1, opacity: bothReady ? 1 : 0.5 }}
+              className={`input compare-chat-input-field ${!bothReady ? 'is-disabled' : ''}`}
             />
             <button
               onClick={handleAsk}
               disabled={!bothReady || loading || !input.trim()}
               className="btn btn-primary"
-              style={{ flexShrink: 0 }}
             >
               {loading ? '...' : 'Ask'}
             </button>
@@ -403,15 +396,15 @@ export default function CompareFromLibrary() {
         <div className="compare-empty">
           {libraryPapers.length < 2 ? (
             <>
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: .25 }}>
+              <svg className="compare-empty-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
               </svg>
               <p>You need at least 2 papers in your library to compare. Add papers from the Home page.</p>
-              <button className="library-add-btn" onClick={() => router.push('/search')} style={{ marginTop: '.75rem' }}>Go to Home</button>
+              <button className="library-add-btn compare-empty-action" onClick={() => router.push('/search')}>Go to Home</button>
             </>
           ) : (
             <>
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: .25 }}>
+              <svg className="compare-empty-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2" y="3" width="8" height="18" rx="1"/><rect x="14" y="3" width="8" height="18" rx="1"/>
                 <path d="M10 9h4" /><path d="M10 15h4" />
               </svg>
