@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import FuturisticHomeBackground from '@/components/FuturisticHomeBackground';
@@ -50,7 +50,9 @@ export default function PaperSummaryPage() {
         <div className="futuristic-bg-layer" aria-hidden="true">
           <FuturisticHomeBackground />
         </div>
-        <PaperSummaryContent />
+        <Suspense fallback={<div className="dash-loading"><div className="dash-loading-spinner" /><span>Loading...</span></div>}>
+          <PaperSummaryContent />
+        </Suspense>
       </div>
     </DashboardLayout>
   );

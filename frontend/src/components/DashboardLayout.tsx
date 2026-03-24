@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import { Suspense, useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { apiFetch } from '@/lib/api';
 import type { StatusData } from '@/lib/types';
 import DashboardShell from '@/components/DashboardShell';
@@ -19,9 +19,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <StatusContext.Provider value={status}>
-      <DashboardShell status={status}>
-        {children}
-      </DashboardShell>
+      <Suspense fallback={<div className="dash-loading"><div className="dash-loading-spinner" /><span>Loading...</span></div>}>
+        <DashboardShell status={status}>
+          {children}
+        </DashboardShell>
+      </Suspense>
     </StatusContext.Provider>
   );
 }

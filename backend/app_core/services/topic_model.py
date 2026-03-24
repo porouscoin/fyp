@@ -16,12 +16,65 @@ from app_core.models import ClusterTopic
 class TopicModel:
     """Per-cluster LDA computation and naming."""
 
+    # Mapping of keywords to generic category labels
+    GENERIC_CATEGORIES = {
+        "clinical": "Medical", "patient": "Medical", "health": "Medical",
+        "disease": "Medical", "medical": "Medical", "diagnosis": "Medical",
+        "treatment": "Medical", "drug": "Medical", "biomedical": "Medical",
+        "llm": "Language Models", "language": "Language Models",
+        "transformer": "Language Models", "gpt": "Language Models",
+        "bert": "Language Models", "token": "Language Models",
+        "prompt": "Language Models", "generation": "Language Models",
+        "agent": "AI Agents", "tool": "AI Agents", "planning": "AI Agents",
+        "reasoning": "AI Agents",
+        "image": "Computer Vision", "visual": "Computer Vision",
+        "multimodal": "Computer Vision", "video": "Computer Vision",
+        "object": "Computer Vision", "detection": "Computer Vision",
+        "text": "NLP", "sentiment": "NLP", "classification": "NLP",
+        "summarization": "NLP", "extraction": "NLP", "question": "NLP",
+        "topic": "NLP", "document": "NLP", "corpus": "NLP",
+        "dataset": "Data & Benchmarks", "benchmark": "Data & Benchmarks",
+        "evaluation": "Data & Benchmarks", "metric": "Data & Benchmarks",
+        "attack": "AI Safety", "adversarial": "AI Safety",
+        "safety": "AI Safety", "robustness": "AI Safety",
+        "bias": "AI Safety", "fairness": "AI Safety", "toxic": "AI Safety",
+        "human": "Human-AI Interaction", "feedback": "Human-AI Interaction",
+        "alignment": "Human-AI Interaction", "preference": "Human-AI Interaction",
+        "annotation": "Human-AI Interaction",
+        "layer": "Model Architecture", "attention": "Model Architecture",
+        "embedding": "Model Architecture", "neural": "Model Architecture",
+        "network": "Model Architecture", "architecture": "Model Architecture",
+        "graph": "Graph & Network", "node": "Graph & Network",
+        "knowledge": "Knowledge Systems", "retrieval": "Knowledge Systems",
+        "information": "Knowledge Systems",
+        "code": "Code & Software", "program": "Code & Software",
+        "software": "Code & Software",
+        "speech": "Speech & Audio", "audio": "Speech & Audio",
+        "robot": "Robotics", "reinforcement": "Reinforcement Learning",
+        "reward": "Reinforcement Learning", "policy": "Reinforcement Learning",
+        "diffusion": "Generative Models", "generative": "Generative Models",
+        "gan": "Generative Models", "synthesis": "Generative Models",
+    }
+
     def __init__(self, preprocessing):
         self.preprocessing = preprocessing
 
+    def _infer_generic_category(self, topic_name: str) -> str:
+        """Infer a generic category from topic keywords."""
+        words = topic_name.lower().replace("&", " ").split()
+        # Count votes for each category
+        votes: dict[str, int] = {}
+        for word in words:
+            cat = self.GENERIC_CATEGORIES.get(word)
+            if cat:
+                votes[cat] = votes.get(cat, 0) + 1
+        if votes:
+            return max(votes, key=votes.get)
+        return "General AI"
+
     def generate_cluster_topic_name(self, lda_model) -> str:
         if lda_model is None:
-            return "Mixed Topics"
+            return "Mixed Topics (General AI)"
 
         topic_words = []
         for topic_id in range(lda_model.num_topics):
@@ -32,10 +85,14 @@ class TopicModel:
         top_words = [word for word, _ in word_counts.most_common(3)]
 
         if len(top_words) >= 2:
-            return f"{top_words[0].title()} & {top_words[1].title()}"
-        if len(top_words) == 1:
-            return f"{top_words[0].title()} Research"
-        return "Mixed Topics"
+            base_name = f"{top_words[0].title()} & {top_words[1].title()}"
+        elif len(top_words) == 1:
+            base_name = f"{top_words[0].title()} Research"
+        else:
+            base_name = "Mixed Topics"
+
+        generic = self._infer_generic_category(base_name)
+        return f"{base_name} ({generic})"
 
     def apply_topic_modeling_to_cluster(self, cluster_papers: pd.DataFrame, num_topics: int = 5):
         if "full_text" in cluster_papers.columns:

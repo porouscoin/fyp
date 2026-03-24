@@ -1,4 +1,10 @@
-const API_BASE = '/api';
+/**
+ * Use the backend directly (port 8000) to avoid Next.js proxy timeouts
+ * on long-running requests like /analyze.
+ */
+const API_BASE = typeof window !== 'undefined'
+  ? `${window.location.protocol}//${window.location.hostname}:8000/api`
+  : 'http://localhost:8000/api';
 
 export async function apiFetch<T = any>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, options);
@@ -41,9 +47,7 @@ export function createSSEStream(path: string, onMessage: (data: any) => void, on
  * POST-based SSE stream reader. Returns an AbortController to cancel.
  * Hits the backend directly (port 8000) to bypass Next.js proxy buffering.
  */
-const SSE_BASE = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:8000/api`
-  : 'http://localhost:8000/api';
+const SSE_BASE = API_BASE;
 
 export function apiStreamPost(
   path: string,
