@@ -171,12 +171,12 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
                     )}
                     {paperKey && (
                       <button
-                        className={`corner-btn ${isInLibrary(paperKey) ? 'corner-btn-done' : ''}`}
-                        onClick={() => !isInLibrary(paperKey) && handleAddPaper(paper)}
-                        aria-label={isInLibrary(paperKey) ? 'In Library' : 'Add to Library'}
-                        data-tooltip={isInLibrary(paperKey) ? 'In Library' : 'Add to Library'}
+                        className={`corner-btn ${(isInLibrary(paperKey) || isInLibrary(paper.title)) ? 'corner-btn-done' : ''}`}
+                        onClick={() => !(isInLibrary(paperKey) || isInLibrary(paper.title)) && handleAddPaper(paper)}
+                        aria-label={(isInLibrary(paperKey) || isInLibrary(paper.title)) ? 'In Library' : 'Add to Library'}
+                        data-tooltip={(isInLibrary(paperKey) || isInLibrary(paper.title)) ? 'In Library' : 'Add to Library'}
                       >
-                        {isInLibrary(paperKey) ? (
+                        {(isInLibrary(paperKey) || isInLibrary(paper.title)) ? (
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                             <polyline points="20 6 9 17 4 12"/>
                           </svg>

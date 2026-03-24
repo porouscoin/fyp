@@ -48,6 +48,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (!key) return;
     setPapers((prev) => {
       if (prev.some((p) => (p.arxiv_id || p.pdf_url) === key)) return prev;
+      // Also check by title (case-insensitive) to prevent duplicate uploaded papers
+      const titleLower = paper.title?.toLowerCase();
+      if (titleLower && prev.some((p) => p.title?.toLowerCase() === titleLower)) return prev;
       return [...prev, { ...paper, addedAt: Date.now() }];
     });
   }, []);
@@ -57,7 +60,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const isInLibrary = useCallback(
-    (id: string) => papers.some((p) => (p.arxiv_id || p.pdf_url) === id),
+    (id: string) => {
+      const idLower = id.toLowerCase();
+      return papers.some((p) => (p.arxiv_id || p.pdf_url) === id || p.title?.toLowerCase() === idLower);
+    },
     [papers],
   );
 

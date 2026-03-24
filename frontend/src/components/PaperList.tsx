@@ -43,17 +43,17 @@ export default function PaperList({ papers }: Props) {
             )}
             {(paper.arxiv_id || paper.pdf_url) && (
               <button
-                className={`corner-btn ${isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'corner-btn-done' : ''}`}
+                className={`corner-btn ${(isInLibrary(paper.arxiv_id || paper.pdf_url || '') || isInLibrary(paper.title)) ? 'corner-btn-done' : ''}`}
                 onClick={() => {
                   if (paper.arxiv_id || paper.pdf_url) {
                     const key = paper.arxiv_id || paper.pdf_url;
-                    if (key && !isInLibrary(key)) addPaper(paper);
+                    if (key && !isInLibrary(key) && !isInLibrary(paper.title)) addPaper(paper);
                   }
                 }}
-                aria-label={isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'In Library' : 'Add to Library'}
-                data-tooltip={isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? 'In Library' : 'Add to Library'}
+                aria-label={(isInLibrary(paper.arxiv_id || paper.pdf_url || '') || isInLibrary(paper.title)) ? 'In Library' : 'Add to Library'}
+                data-tooltip={(isInLibrary(paper.arxiv_id || paper.pdf_url || '') || isInLibrary(paper.title)) ? 'In Library' : 'Add to Library'}
               >
-                {isInLibrary(paper.arxiv_id || paper.pdf_url || '') ? (
+                {(isInLibrary(paper.arxiv_id || paper.pdf_url || '') || isInLibrary(paper.title)) ? (
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12"/>
                   </svg>
