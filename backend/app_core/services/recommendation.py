@@ -9,7 +9,7 @@ from typing import Dict, Tuple
 
 import numpy as np
 import requests
-from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.metrics.pairwise import cosine_similarity, euclidean_distances
 
 from app_core.database import get_db_session
 from app_core.models import PdfCache
@@ -168,25 +168,50 @@ class Recommendation:
             return None
 
     def analyze_paper_cluster_similarity(self, new_paper_data: Dict, df, kmeans) -> Tuple[Dict, int]:
-        """Compare a paper embedding with all clusters to find the best match."""
+        """Compare a paper embedding with all clusters using a combined metric.
+
+        Uses cosine similarity weighted with an inverse-Euclidean penalty to
+        produce a stricter, more discriminative cluster assignment.
+        """
         new_embedding = new_paper_data["embedding"].reshape(1, -1)
 
         cluster_similarities = {}
         for cluster_id in range(kmeans.n_clusters):
             cluster_papers = df[df.cluster == cluster_id]
+            if cluster_papers.empty:
+                continue
             cluster_embeddings = np.vstack(cluster_papers["embedding"].values)
 
-            similarities = cosine_similarity(new_embedding, cluster_embeddings)[0]
-            mean_similarity = np.mean(similarities)
-            max_similarity = np.max(similarities)
+            # Cosine similarity (higher = more similar, range -1 to 1)
+            cos_sims = cosine_similarity(new_embedding, cluster_embeddings)[0]
+
+            # Euclidean distance (lower = more similar)
+            euc_dists = euclidean_distances(new_embedding, cluster_embeddings)[0]
+            # Convert to a 0-1 similarity: 1/(1+d)
+            euc_sims = 1.0 / (1.0 + euc_dists)
+
+            # Combined score: 70% cosine + 30% euclidean-based similarity
+            combined_sims = 0.7 * cos_sims + 0.3 * euc_sims
+
+            mean_similarity = float(np.mean(combined_sims))
+            max_similarity = float(np.max(combined_sims))
+            median_similarity = float(np.median(combined_sims))
+
+            # Cluster-level score: weighted blend of mean and median for robustness
+            cluster_score = 0.6 * mean_similarity + 0.4 * median_similarity
 
             cluster_similarities[cluster_id] = {
                 "mean_similarity": mean_similarity,
                 "max_similarity": max_similarity,
+                "median_similarity": median_similarity,
+                "cluster_score": cluster_score,
                 "num_papers": len(cluster_papers),
                 "papers": cluster_papers,
-                "similarities": similarities,
+                "similarities": combined_sims,
             }
 
-        most_similar_cluster = max(cluster_similarities.keys(), key=lambda cid: cluster_similarities[cid]["mean_similarity"])
+        most_similar_cluster = max(
+            cluster_similarities.keys(),
+            key=lambda cid: cluster_similarities[cid]["cluster_score"],
+        )
         return cluster_similarities, most_similar_cluster

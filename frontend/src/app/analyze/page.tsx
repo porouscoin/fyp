@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import ProgressTracker from '@/components/ProgressTracker';
@@ -128,7 +128,9 @@ function AnalyzeContent() {
 export default function AnalyzePage() {
   return (
     <DashboardLayout>
-      <AnalyzeContent />
+      <Suspense fallback={<div className="dash-loading"><div className="dash-loading-spinner" /><span>Loading...</span></div>}>
+        <AnalyzeContent />
+      </Suspense>
     </DashboardLayout>
   );
 }

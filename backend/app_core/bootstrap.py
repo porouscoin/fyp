@@ -59,7 +59,7 @@ def _load_papers_from_db(source: str = "main") -> Optional[pd.DataFrame]:
     """Load papers from PostgreSQL into a DataFrame (replaces pd.read_pickle)."""
     db = get_db_session()
     try:
-        papers = db.query(Paper).filter(Paper.source == source).all()
+        papers = db.query(Paper).filter(Paper.source == source).order_by(Paper.id).all()
         if not papers:
             return None
         rows = []
@@ -115,8 +115,9 @@ def init_app_state() -> AppState:
 
             if "embedding" in df.columns and df["embedding"].notna().any():
                 valid_mask = df["embedding"].notna()
-                embeddings = np.vstack(df.loc[valid_mask, "embedding"].values)
-                print(f"📊 Loaded {len(df)} papers with embeddings from database")
+                df = df[valid_mask].reset_index(drop=True)
+                embeddings = np.vstack(df["embedding"].values)
+                print(f"📊 Loaded {len(df)} papers with valid embeddings from database")
 
                 if len(embeddings) >= 3:
                     num_clusters = max(1, min(8, len(embeddings) // 3))
