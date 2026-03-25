@@ -543,13 +543,6 @@ def pdf_info(
     abstract = ""
 
     if raw_text:
-        lines = [ln.strip() for ln in raw_text.strip().split("\n") if ln.strip()]
-        # First substantial line is likely the title
-        for line in lines[:5]:
-            if len(line) > 10:
-                title = line
-                break
-
         # Look for abstract section
         text_lower = raw_text.lower()
         abs_start = text_lower.find("abstract")

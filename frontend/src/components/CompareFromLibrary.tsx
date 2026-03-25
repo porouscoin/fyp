@@ -21,6 +21,18 @@ type PrepStatus = 'idle' | 'processing' | 'ready' | 'error';
 const COLOR_A = '#4f8ef7';
 const COLOR_B = '#f7a24f';
 
+const API_BASE = typeof window !== 'undefined'
+  ? `${window.location.protocol}//${window.location.hostname}:8000/api`
+  : 'http://localhost:8000/api';
+
+function pdfViewUrl(paper: CompPaper): string | null {
+  if (!paper.pdf_url && !paper.arxiv_id) return null;
+  const params = new URLSearchParams();
+  if (paper.arxiv_id) params.set('arxiv_id', paper.arxiv_id);
+  else if (paper.pdf_url) params.set('pdf_url', paper.pdf_url);
+  return `${API_BASE}/pdf-proxy?${params.toString()}`;
+}
+
 export default function CompareFromLibrary() {
   const router = useRouter();
   const { papers: libraryPapers } = useLibrary();
@@ -196,13 +208,27 @@ export default function CompareFromLibrary() {
             )}
           </div>
           {paperA && (
-            <button
-              className="compare-slot-clear"
-              onClick={(e) => { e.stopPropagation(); setPaperA(null); setStatusA('idle'); setMessages([]); }}
-              title="Remove paper"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+            <div className="compare-slot-actions">
+              {pdfViewUrl(paperA) && (
+                <a
+                  className="compare-slot-pdf-btn"
+                  href={pdfViewUrl(paperA)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title="Open PDF"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                </a>
+              )}
+              <button
+                className="compare-slot-clear"
+                onClick={(e) => { e.stopPropagation(); setPaperA(null); setStatusA('idle'); setMessages([]); }}
+                title="Remove paper"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
           )}
         </div>
 
@@ -228,13 +254,27 @@ export default function CompareFromLibrary() {
             )}
           </div>
           {paperB && (
-            <button
-              className="compare-slot-clear"
-              onClick={(e) => { e.stopPropagation(); setPaperB(null); setStatusB('idle'); setMessages([]); }}
-              title="Remove paper"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+            <div className="compare-slot-actions">
+              {pdfViewUrl(paperB) && (
+                <a
+                  className="compare-slot-pdf-btn"
+                  href={pdfViewUrl(paperB)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title="Open PDF"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                </a>
+              )}
+              <button
+                className="compare-slot-clear"
+                onClick={(e) => { e.stopPropagation(); setPaperB(null); setStatusB('idle'); setMessages([]); }}
+                title="Remove paper"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -349,12 +389,31 @@ export default function CompareFromLibrary() {
                           {msg.sources.length} source excerpt{msg.sources.length !== 1 ? 's' : ''}
                         </summary>
                         <div className="compare-sources-list">
-                          {msg.sources.map((s: MultiQASource, si: number) => (
-                            <div key={si} className={`compare-source-excerpt source-${s.paper_label?.toLowerCase() || 'a'}`}>
-                              <span className="compare-source-citation">[{s.index}] p.{s.page}</span>{' '}
-                              {s.snippet}
-                            </div>
-                          ))}
+                          {msg.sources.map((s: MultiQASource, si: number) => {
+                            const paper = s.paper_label === 'A' ? paperA : paperB;
+                            const pdfUrl = paper ? pdfViewUrl(paper) : null;
+                            return (
+                              <div key={si} className={`compare-source-excerpt source-${s.paper_label?.toLowerCase() || 'a'}`}>
+                                <div className="compare-source-header">
+                                  <span className="compare-source-citation">[{s.index}]</span>
+                                  <span className="compare-source-title">{s.title}</span>
+                                  <span className="compare-source-page">Page {s.page}</span>
+                                  {pdfUrl && (
+                                    <a
+                                      className="compare-source-pdf-link"
+                                      href={`${pdfUrl}#page=${s.page}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title={`Open PDF at page ${s.page}`}
+                                    >
+                                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>
+                                    </a>
+                                  )}
+                                </div>
+                                <div className="compare-source-text">{s.snippet}</div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </details>
                     )}

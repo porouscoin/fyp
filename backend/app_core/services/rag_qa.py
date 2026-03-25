@@ -157,6 +157,76 @@ class PaperQA:
         return vec[0]  # shape (768,)
 
     # ══════════════════════════════════════════════════════════════════
+    # QUERY REWRITING  —  contextualise follow-up questions
+    # ══════════════════════════════════════════════════════════════════
+    def _rewrite_follow_up(
+        self,
+        question: str,
+        chat_history: Optional[List[Dict[str, str]]],
+    ) -> str:
+        """If *chat_history* exists, rewrite *question* into a standalone query.
+
+        Uses a fast LLM call so the retrieval step gets a semantically
+        meaningful query instead of a vague follow-up like "what do you
+        mean by that?".
+        """
+        if not chat_history or not self.api_key:
+            return question
+
+        # Only use the last 4 turns to keep the rewrite prompt small
+        recent = chat_history[-4:]
+        history_text = "\n".join(
+            f"{'User' if t.get('role') == 'user' else 'Assistant'}: {t.get('content', '')}"
+            for t in recent
+        )
+
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Rewrite the user's follow-up question into a standalone, "
+                    "self-contained question that can be understood without the "
+                    "conversation history. Keep it concise. Output ONLY the "
+                    "rewritten question, nothing else."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Conversation so far:\n{history_text}\n\n"
+                    f"Follow-up question: {question}\n\n"
+                    f"Rewritten standalone question:"
+                ),
+            },
+        ]
+
+        try:
+            self._limiter.wait_if_needed()
+            resp = requests.post(
+                self.endpoint,
+                json={
+                    "model": self.model,
+                    "messages": messages,
+                    "max_tokens": 150,
+                    "temperature": 0.0,
+                },
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                timeout=15,
+            )
+            if resp.status_code == 200:
+                rewritten = resp.json()["choices"][0]["message"]["content"].strip()
+                if rewritten:
+                    print(f"🔄 Query rewrite: '{question}' → '{rewritten}'")
+                    return rewritten
+        except Exception as exc:
+            print(f"⚠️ Query rewrite failed, using original: {exc}")
+
+        return question
+
+    # ══════════════════════════════════════════════════════════════════
     # PUBLIC API
     # ══════════════════════════════════════════════════════════════════
     def ask(
@@ -176,6 +246,9 @@ class PaperQA:
         if not paper_key:
             return {"success": False, "answer": "An ArXiv ID or PDF URL is required.", "sources": []}
 
+        # Step 0 – rewrite follow-up questions into standalone queries
+        retrieval_query = self._rewrite_follow_up(question, chat_history)
+
         # Step 1 – ensure chunk embeddings exist in pgvector
         try:
             self._ensure_embeddings(paper_key, arxiv_id, pdf_url, title)
@@ -184,7 +257,7 @@ class PaperQA:
 
         # Step 2 – semantic retrieval via pgvector cosine similarity
         try:
-            relevant = self._retrieve(question, paper_key)
+            relevant = self._retrieve(retrieval_query, paper_key)
         except Exception as exc:
             return {"success": False, "answer": f"Retrieval error: {exc}", "sources": []}
 
@@ -287,6 +360,9 @@ class PaperQA:
 
         papers = {"A": paper_a, "B": paper_b}
 
+        # Rewrite follow-up questions into standalone queries for retrieval
+        retrieval_query = self._rewrite_follow_up(question, chat_history)
+
         # Ensure embeddings exist for both papers
         for label, p in papers.items():
             paper_key = p.get("arxiv_id") or p.get("pdf_url")
@@ -307,7 +383,7 @@ class PaperQA:
             title = p.get("title") or f"Paper {label}"
 
             try:
-                chunks = self._retrieve(question, paper_key, top_k=CHUNKS_PER_PAPER)
+                chunks = self._retrieve(retrieval_query, paper_key, top_k=CHUNKS_PER_PAPER)
             except Exception:
                 chunks = []
 
