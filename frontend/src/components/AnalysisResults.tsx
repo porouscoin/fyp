@@ -6,6 +6,7 @@ import type { AnalysisResult, Paper } from '@/lib/types';
 import { apiJsonPost } from '@/lib/api';
 import PaperList from './PaperList';
 import NetworkGraph from './NetworkGraph';
+import PaperSimilarityGraph from './PaperSimilarityGraph';
 import WordcloudModal from './WordcloudModal';
 
 export default function AnalysisResults({
@@ -17,7 +18,7 @@ export default function AnalysisResults({
   onBack: () => void;
   onAnalyzePaper?: (arxivId: string) => void;
 }) {
-  const [activeSection, setActiveSection] = useState<'papers' | 'graph'>('papers');
+  const [activeSection, setActiveSection] = useState<'papers' | 'similarity' | 'graph'>('papers');
   const [wordcloudModal, setWordcloudModal] = useState<{ clusterId: string; base64: string } | null>(null);
   const [wordclouds, setWordclouds] = useState(result.wordclouds);
 
@@ -100,6 +101,10 @@ export default function AnalysisResults({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           <span>Similar Papers</span>
         </button>
+        <button className={`section-nav-btn ${activeSection === 'similarity' ? 'active' : ''}`} onClick={() => setActiveSection('similarity')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
+          <span>Similarity Graph</span>
+        </button>
         <button className={`section-nav-btn ${activeSection === 'graph' ? 'active' : ''}`} onClick={() => { setActiveSection('graph'); loadMore(); }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
           <span>Network</span>
@@ -110,6 +115,16 @@ export default function AnalysisResults({
       {activeSection === 'papers' && (
         <PaperList
           papers={result.top_similar_papers}
+        />
+      )}
+      {activeSection === 'similarity' && (
+        <PaperSimilarityGraph
+          papers={result.top_similar_papers}
+          centralTitle={result.paper_title}
+          centralAuthors={result.authors}
+          centralPublished={result.published}
+          centralPdfUrl={result.pdf_url}
+          centralArxivId={result.arxiv_id}
         />
       )}
       {activeSection === 'graph' && (
