@@ -42,9 +42,9 @@ const MAX_R = 26;
 const CENTER_R = 32;
 
 function nodeColor(sim: number): string {
-  if (sim >= 0.7) return '#3b82f6';
-  if (sim >= 0.5) return '#60a5fa';
-  return '#94a3b8';
+  if (sim >= 0.7) return '#5eead4';  // teal-300 – brightest
+  if (sim >= 0.5) return '#14b8a6';  // teal-500 – medium
+  return '#0f766e';                   // teal-700 – darkest
 }
 
 function nodeRadius(sim: number): number {
@@ -70,7 +70,7 @@ export default function PaperSimilarityGraph({
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
   // ── Controls ──────────────────────────────────────────────────────────────
-  const [topK, setTopK] = useState<5 | 10 | 20>(10);
+  const [topK, setTopK] = useState<10 | 25 | 50>(10);
   const [threshold, setThreshold] = useState(30);
   const [search, setSearch] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -103,7 +103,7 @@ export default function PaperSimilarityGraph({
         pdfUrl: centralPdfUrl ?? undefined,
         arxivId: centralArxivId ?? undefined,
         r: CENTER_R,
-        fill: '#ef4444',
+        fill: '#f8fafc',
       },
     ];
 
@@ -249,9 +249,9 @@ export default function PaperSimilarityGraph({
     if (grouped) {
       const ringG = g.append('g').attr('class', 'psg-rings').style('pointer-events', 'none');
       [
-        { r: 130, label: 'High ≥70%', color: '#3b82f6' },
-        { r: 215, label: 'Medium 50–70%', color: '#60a5fa' },
-        { r: 305, label: 'Low <50%', color: '#94a3b8' },
+        { r: 130, label: 'High ≥70%', color: '#5eead4' },
+        { r: 215, label: 'Medium 50–70%', color: '#14b8a6' },
+        { r: 305, label: 'Low <50%', color: '#0f766e' },
       ].forEach(({ r, label, color }) => {
         ringG
           .append('circle')
@@ -301,7 +301,7 @@ export default function PaperSimilarityGraph({
       .join('circle')
       .attr('r', (d) => d.r)
       .attr('fill', (d) => d.fill)
-      .attr('stroke', (d) => (d.type === 'center' ? '#fca5a5' : 'rgba(255,255,255,0.2)'))
+      .attr('stroke', (d) => (d.type === 'center' ? 'rgba(94,234,212,0.75)' : 'rgba(94,234,212,0.18)'))
       .attr('stroke-width', (d) => (d.type === 'center' ? 3 : 1.5))
       .attr('filter', (d) => (d.type === 'center' ? 'url(#psg-center-glow)' : null))
       .style('cursor', 'pointer')
@@ -334,7 +334,7 @@ export default function PaperSimilarityGraph({
             `<div style="color:#94a3b8;font-size:11px;margin-bottom:2px">${auth || 'Unknown'}</div>` +
             `<div style="color:#94a3b8;font-size:11px;margin-bottom:4px">Year: ${year}</div>` +
             (d.type === 'center'
-              ? `<div style="font-size:11px;font-weight:700;color:#ef4444">📍 Your Paper</div>`
+              ? `<div style="font-size:11px;font-weight:700;color:#5eead4">📍 Your Paper</div>`
               : `<div style="font-size:11px;font-weight:700;color:${d.fill}">Similarity: ${simPct}%</div>`),
         )
           .style('opacity', '1')
@@ -546,7 +546,7 @@ export default function PaperSimilarityGraph({
                 border: '1px solid var(--border)',
                 background: 'rgba(15,23,42,0.5)',
                 fontSize: '12px',
-                color: 'var(--text)',
+                color: '#fff',
                 boxSizing: 'border-box',
                 outline: 'none',
               }}
@@ -570,7 +570,7 @@ export default function PaperSimilarityGraph({
             Show Top
           </label>
           <div style={{ display: 'flex', gap: 3 }}>
-            {([5, 10, 20] as const).map((k) => (
+            {([10, 25, 50] as const).map((k) => (
               <button
                 key={k}
                 onClick={() => setTopK(k)}
@@ -721,10 +721,10 @@ export default function PaperSimilarityGraph({
         }}
       >
         {[
-          { fill: '#ef4444', label: 'Your Paper' },
-          { fill: '#3b82f6', label: 'Highly Similar (≥70%)' },
-          { fill: '#60a5fa', label: 'Moderate (50–70%)' },
-          { fill: '#94a3b8', label: 'Less Similar (<50%)' },
+          { fill: '#f8fafc', label: 'Your Paper' },
+          { fill: '#5eead4', label: 'Highly Similar (≥70%)' },
+          { fill: '#14b8a6', label: 'Moderate (50–70%)' },
+          { fill: '#0f766e', label: 'Less Similar (<50%)' },
         ].map(({ fill, label }) => (
           <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span
@@ -852,12 +852,12 @@ export default function PaperSimilarityGraph({
                   borderRadius: 20,
                   background:
                     selected.type === 'center'
-                      ? 'rgba(239,68,68,0.12)'
-                      : 'rgba(59,130,246,0.12)',
+                      ? 'rgba(248,250,252,0.08)'
+                      : 'rgba(20,184,166,0.12)',
                   border: `1px solid ${
                     selected.type === 'center'
-                      ? 'rgba(239,68,68,0.3)'
-                      : 'rgba(59,130,246,0.25)'
+                      ? 'rgba(248,250,252,0.2)'
+                      : 'rgba(20,184,166,0.3)'
                   }`,
                 }}
               >
@@ -959,61 +959,7 @@ export default function PaperSimilarityGraph({
                 {selected.published || 'Unknown date'}
               </p>
 
-              {/* Similarity explanation */}
-              {selected.type !== 'center' && (
-                <div
-                  style={{
-                    background: 'rgba(59,130,246,0.07)',
-                    border: '1px solid rgba(59,130,246,0.2)',
-                    borderRadius: 8,
-                    padding: '10px 13px',
-                    marginBottom: '1rem',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: '#60a5fa',
-                      marginBottom: 6,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 5,
-                    }}
-                  >
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                    Why is this similar?
-                  </div>
-                  <p
-                    style={{
-                      fontSize: '12px',
-                      color: '#94a3b8',
-                      lineHeight: 1.6,
-                      margin: 0,
-                    }}
-                  >
-                    This paper shares{' '}
-                    <strong style={{ color: '#93c5fd' }}>
-                      {(selected.similarity * 100).toFixed(1)}%
-                    </strong>{' '}
-                    semantic similarity with your paper based on content embedding and
-                    topic overlap. They belong to the same research cluster.
-                  </p>
-                </div>
-              )}
+
 
               {/* Abstract */}
               {selected.paper?.abstract &&
@@ -1046,88 +992,44 @@ export default function PaperSimilarityGraph({
                   </div>
                 )}
 
-              {/* Action buttons */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {(selected.arxivId || selected.pdfUrl) && (
-                  <a
-                    href={
-                      selected.arxivId
-                        ? `https://arxiv.org/abs/${selected.arxivId}`
-                        : typeof window !== 'undefined'
-                        ? `${window.location.protocol}//${window.location.hostname}:8000${selected.pdfUrl}`
-                        : '#'
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 7,
-                      padding: '9px 0',
-                      background: 'var(--primary)',
-                      color: '#fff',
-                      borderRadius: 8,
-                      fontSize: '13px',
-                      textDecoration: 'none',
-                      fontWeight: 600,
-                      transition: 'opacity .15s',
-                    }}
+              {/* Action button */}
+              {selected.arxivId && (
+                <a
+                  href={`https://arxiv.org/abs/${selected.arxivId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 7,
+                    padding: '9px 0',
+                    background: 'rgba(20,184,166,0.14)',
+                    color: '#2dd4bf',
+                    borderRadius: 8,
+                    fontSize: '13px',
+                    textDecoration: 'none',
+                    fontWeight: 600,
+                    border: '1px solid rgba(20,184,166,0.35)',
+                    transition: 'opacity .15s',
+                  }}
+                >
+                  View on ArXiv
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    View Paper
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M7 17L17 7" />
-                      <path d="M7 7h10v10" />
-                    </svg>
-                  </a>
-                )}
-                {selected.arxivId && (
-                  <a
-                    href={`https://arxiv.org/abs/${selected.arxivId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 7,
-                      padding: '8px 0',
-                      background: 'rgba(148,163,184,0.1)',
-                      color: '#94a3b8',
-                      borderRadius: 8,
-                      fontSize: '12px',
-                      textDecoration: 'none',
-                      fontWeight: 500,
-                      border: '1px solid rgba(148,163,184,0.2)',
-                      transition: 'opacity .15s',
-                    }}
-                  >
-                    View on ArXiv
-                  </a>
-                )}
-              </div>
+                    <path d="M7 17L17 7" />
+                    <path d="M7 7h10v10" />
+                  </svg>
+                </a>
+              )}
             </div>
           </div>
         </>
