@@ -67,6 +67,14 @@ export default function AnalysisResults({
               </a>
             </>
           )}
+          {!result.arxiv_id && result.pdf_url && (
+            <>
+              {' · '}
+              <a href={`${window.location.protocol}//${window.location.hostname}:8000${result.pdf_url}`} target="_blank" rel="noopener noreferrer">
+                View PDF
+              </a>
+            </>
+          )}
         </div>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
           <span className="cluster-chip assigned">
