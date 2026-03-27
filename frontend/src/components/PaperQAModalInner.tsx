@@ -265,10 +265,10 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
     }, 300);
   }, []);
 
-  const handleAsk = useCallback(async () => {
-    const question = input.trim();
+  const handleAsk = useCallback(async (overrideQuestion?: string, displayText?: string) => {
+    const question = (overrideQuestion || input).trim();
     if (!question || loading) return;
-    const userMsg: QAMessage = { role: 'user', content: question };
+    const userMsg: QAMessage = { role: 'user', content: displayText || question };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setLoading(true);
@@ -303,10 +303,10 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
   }, [activeSources, highlightTextInPage]);
 
   const suggestions = [
-    { label: 'Main contribution?', q: 'What is the main contribution of this paper?' },
-    { label: 'Methods used?', q: 'What methods are used?' },
-    { label: 'Key results?', q: 'What are the key results?' },
-    { label: 'Limitations?', q: 'What are the limitations of this work?' },
+    { label: 'Main contribution?', display: 'What is the main contribution of this paper?', q: 'What is the main contribution or novelty proposed in this paper? Summarize the key idea from the abstract and introduction.' },
+    { label: 'Methods used?', display: 'What methods are used?', q: 'What methodology, models, or techniques does this paper propose or use? Describe the approach and architecture from the methods section.' },
+    { label: 'Key results?', display: 'What are the key results?', q: 'What are the key experimental results, metrics, and performance numbers reported in this paper? Summarize the main findings from the results section.' },
+    { label: 'Limitations?', display: 'What are the limitations of this work?', q: 'What limitations, weaknesses, or future work does this paper mention? Include any challenges or open problems discussed by the authors.' },
   ];
 
   return (
@@ -431,7 +431,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
                 <p className="qa-empty-subtitle">Get AI answers grounded in the paper content</p>
                 <div className="qa-suggestions">
                   {suggestions.map((s, i) => (
-                    <button key={i} className="qa-suggestion-chip" onClick={() => setInput(s.q)}>
+                    <button key={i} className="qa-suggestion-chip" onClick={() => handleAsk(s.q, s.display)}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                       {s.label}
                     </button>
@@ -561,7 +561,7 @@ export default function PaperQAModalInner({ arxivId, pdfUrl, title, onClose }: P
               />
               <button
                 className="qa-send-btn"
-                onClick={handleAsk}
+                onClick={() => handleAsk()}
                 disabled={!input.trim() || loading || !embeddingsReady}
                 aria-label="Send question"
               >
