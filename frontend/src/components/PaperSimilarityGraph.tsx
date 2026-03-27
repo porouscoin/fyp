@@ -41,12 +41,6 @@ const MIN_R = 8;
 const MAX_R = 26;
 const CENTER_R = 32;
 
-function nodeColor(sim: number): string {
-  if (sim >= 0.7) return '#5eead4';  // teal-300 – brightest
-  if (sim >= 0.5) return '#14b8a6';  // teal-500 – medium
-  return '#0f766e';                   // teal-700 – darkest
-}
-
 function nodeRadius(sim: number): number {
   return MIN_R + Math.max(0, Math.min(1, sim)) * (MAX_R - MIN_R);
 }
@@ -92,6 +86,16 @@ export default function PaperSimilarityGraph({
 
   // ── Build graph data ──────────────────────────────────────────────────────
   const buildGraph = useCallback(() => {
+    // Compute normalized color scale: most similar → darkest, least similar → lightest
+    const sims = activePapers.map((p) => p.similarity ?? 0);
+    const minSim = sims.length > 0 ? Math.min(...sims) : 0;
+    const maxSim = sims.length > 0 ? Math.max(...sims) : 1;
+    const simRange = maxSim - minSim;
+    const nodeColor = (sim: number): string => {
+      const t = simRange > 0 ? (sim - minSim) / simRange : 0.5;
+      return d3.interpolateRgb('#99f6e4', '#0f766e')(t); // lightest → darkest teal
+    };
+
     const nodes: GraphNode[] = [
       {
         id: '__center__',
@@ -708,7 +712,7 @@ export default function PaperSimilarityGraph({
       <div
         style={{
           display: 'flex',
-          gap: '1rem',
+          gap: '1.25rem',
           marginBottom: '0.875rem',
           flexWrap: 'wrap',
           fontSize: '11px',
@@ -720,28 +724,41 @@ export default function PaperSimilarityGraph({
           border: '1px solid var(--border)',
         }}
       >
-        {[
-          { fill: '#f8fafc', label: 'Your Paper' },
-          { fill: '#5eead4', label: 'Highly Similar (≥70%)' },
-          { fill: '#14b8a6', label: 'Moderate (50–70%)' },
-          { fill: '#0f766e', label: 'Less Similar (<50%)' },
-        ].map(({ fill, label }) => (
-          <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span
-              style={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: fill,
-                display: 'inline-block',
-                flexShrink: 0,
-              }}
-            />
-            {label}
-          </span>
-        ))}
+        {/* Your Paper marker */}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span
+            style={{
+              width: 9,
+              height: 9,
+              borderRadius: '50%',
+              background: '#f8fafc',
+              border: '1.5px solid rgba(94,234,212,0.75)',
+              display: 'inline-block',
+              flexShrink: 0,
+            }}
+          />
+          Your Paper
+        </span>
+
+        {/* Gradient rectangle */}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Less Similar</span>
+          <span
+            style={{
+              width: 120,
+              height: 10,
+              borderRadius: 4,
+              background: 'linear-gradient(to right, #99f6e4, #0f766e)',
+              display: 'inline-block',
+              flexShrink: 0,
+              border: '1px solid rgba(148,163,184,0.2)',
+            }}
+          />
+          <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Most Similar</span>
+        </span>
+
         <span style={{ marginLeft: 'auto', fontStyle: 'italic', opacity: 0.7 }}>
-          Node size &amp; edge thickness = similarity · Click node for details
+          Click node for details
         </span>
       </div>
 

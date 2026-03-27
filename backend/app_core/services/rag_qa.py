@@ -52,7 +52,8 @@ SYSTEM_PROMPTS = {
         "5. Use a short bullet list ONLY if the question explicitly asks to list multiple things.\n"
         "6. If the answer is not in the context, say exactly: 'I don't have enough information to answer that.' "
         "Do NOT add any citation brackets like [1] or [2] in that case.\n"
-        "7. IMPORTANT: When you CAN answer, cite your sources using [1], [2], etc. at the end of each claim. Only cite excerpts you actually used."
+        "7. IMPORTANT: When you CAN answer, cite your sources using [1], [2], etc. at the end of each claim. Only cite excerpts you actually used.\n"
+        "8. Do NOT cite or mention the paper's reference list or bibliography entries. Only use the actual paper content as evidence."
     ),
     "detailed": (
         "You are an expert research assistant specializing in academic papers. "
@@ -64,6 +65,7 @@ SYSTEM_PROMPTS = {
         "- Be precise, informative, and thorough.\n\n"
         "IMPORTANT: When you CAN answer, cite your sources using [1], [2], etc. at the end of each claim. "
         "Only cite excerpts you actually used in your answer.\n\n"
+        "Do NOT cite or mention the paper's reference list or bibliography entries. Only use the actual paper content as evidence.\n\n"
         "If the answer is not present in the context, respond with exactly: "
         "'**I don't have enough information to answer that** based on the provided paper.' "
         "Do NOT include any citation brackets like [1] or [2] in that case."
@@ -78,7 +80,8 @@ SYSTEM_PROMPTS = {
         "3. Use **bold** for key terms, metrics, and model names.\n"
         "4. Cite sources using [A-1], [A-2], [B-1], [B-2], etc. matching the labels given.\n"
         "5. If a paper does not contain enough information on the asked topic, explicitly state that — and do NOT add citation brackets for that paper.\n"
-        "6. Be concise within each section (3-5 sentences per paper)."
+        "6. Be concise within each section (3-5 sentences per paper).\n"
+        "7. Do NOT cite or mention the paper's reference list or bibliography entries. Only use the actual paper content as evidence."
     ),
 }
 
@@ -599,18 +602,23 @@ class PaperQA:
             if not pages:
                 raise ValueError("Could not extract any text from the paper PDF.")
 
-            # 2. Chunk
+            # 2. Strip references / bibliography section
+            pages = self._strip_references(pages)
+            if not pages:
+                raise ValueError("Could not extract any text from the paper PDF.")
+
+            # 3. Chunk
             chunks = self._chunk_pages(pages)
             if not chunks:
                 raise ValueError("Chunking produced zero chunks.")
             print(f"📦 Created {len(chunks)} chunks from {len(pages)} pages")
 
-            # 3. Embed all chunks
+            # 4. Embed all chunks
             texts = [c["text"] for c in chunks]
             embeddings = self._embed_texts(texts)
             print(f"✅ Embedded {len(embeddings)} chunks (dim={embeddings.shape[1]})")
 
-            # 4. Store in pgvector
+            # 5. Store in pgvector
             db = get_db_session()
             try:
                 rows = []
@@ -730,6 +738,47 @@ class PaperQA:
         text = re.sub(r"\n{3,}", "\n\n", text)
         text = re.sub(r"[ \t]+$", "", text, flags=re.MULTILINE)
         return text.strip()
+
+    @staticmethod
+    def _strip_references(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
+        """Remove the References / Bibliography section from extracted pages.
+
+        Scans from the last page backwards for the section heading and
+        truncates everything from that heading onward.  Returns a new
+        list of pages with reference content removed.
+        """
+        # Pattern matches common reference-section headings at the start of a line
+        ref_heading = re.compile(
+            r"^\s*(?:References|Bibliography|Works\s+Cited|Literature\s+Cited|REFERENCES|BIBLIOGRAPHY)\s*$",
+            re.MULTILINE,
+        )
+
+        # Find the first occurrence scanning from the end
+        cut_page: int | None = None
+        cut_pos: int | None = None
+        for i in range(len(pages) - 1, -1, -1):
+            text = str(pages[i]["text"])
+            m = ref_heading.search(text)
+            if m:
+                cut_page = i
+                cut_pos = m.start()
+                break
+
+        if cut_page is None:
+            return pages  # no references section found
+
+        # Build a trimmed copy
+        result: List[Dict[str, object]] = []
+        for i, page_info in enumerate(pages):
+            if i < cut_page:
+                result.append(page_info)
+            elif i == cut_page:
+                trimmed = str(page_info["text"])[:cut_pos].strip()
+                if trimmed:
+                    result.append({"text": trimmed, "page": page_info["page"]})
+                # Skip all subsequent pages (they are part of references)
+                break
+        return result
 
     @staticmethod
     def _chunk_pages(pages: List[Dict[str, object]]) -> List[Dict[str, object]]:
