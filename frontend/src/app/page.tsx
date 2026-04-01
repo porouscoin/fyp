@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef, useEffect, useState, useMemo } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion, useInView, useScroll, useTransform, AnimatePresence } from 'framer-motion';
+import { motion, useInView, useScroll, useTransform } from 'framer-motion';
+import FuturisticHomeBackground from '@/components/FuturisticHomeBackground';
 
 /* ═══════════════════════════════════════════════════════
    Feature data
@@ -79,264 +80,6 @@ const scaleIn = {
 };
 
 /* ═══════════════════════════════════════════════════════
-   Orbiting constellation hero animation
-═══════════════════════════════════════════════════════ */
-
-// Generate orbit points
-function orbitPoints(cx: number, cy: number, rx: number, ry: number, count: number, offset = 0) {
-  return Array.from({ length: count }, (_, i) => {
-    const angle = (2 * Math.PI * i) / count + offset;
-    return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
-  });
-}
-
-function HeroConstellation() {
-  const center = { x: 240, y: 240 };
-  const ring1 = orbitPoints(center.x, center.y, 90, 65, 6, 0);
-  const ring2 = orbitPoints(center.x, center.y, 160, 120, 8, Math.PI / 8);
-  const ring3 = orbitPoints(center.x, center.y, 210, 160, 10, Math.PI / 5);
-
-  const nodeColors = ['#0891b2', '#06b6d4', '#0d9488', '#10b981', '#6366f1', '#8b5cf6', '#f59e0b', '#ec4899', '#f97316', '#a855f7'];
-
-  return (
-    <motion.svg
-      viewBox="0 0 480 480"
-      className="hero-constellation-svg"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 1 }}
-    >
-      <defs>
-        <filter id="heroGlow">
-          <feGaussianBlur stdDeviation="6" result="coloredBlur" />
-          <feMerge>
-            <feMergeNode in="coloredBlur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <filter id="softGlow">
-          <feGaussianBlur stdDeviation="3" result="coloredBlur" />
-          <feMerge>
-            <feMergeNode in="coloredBlur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <radialGradient id="centerGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0891b2" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#0d9488" stopOpacity="0.6" />
-        </radialGradient>
-        <linearGradient id="ring1Grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0891b2" stopOpacity="0.15" />
-          <stop offset="50%" stopColor="#06b6d4" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#0891b2" stopOpacity="0.15" />
-        </linearGradient>
-        <linearGradient id="ring2Grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.12" />
-          <stop offset="50%" stopColor="#8b5cf6" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#6366f1" stopOpacity="0.12" />
-        </linearGradient>
-        <linearGradient id="ring3Grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.10" />
-          <stop offset="50%" stopColor="#ec4899" stopOpacity="0.05" />
-          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.10" />
-        </linearGradient>
-      </defs>
-
-      {/* Orbit rings */}
-      <motion.ellipse
-        cx={center.x} cy={center.y} rx={90} ry={65}
-        fill="none" stroke="url(#ring1Grad)" strokeWidth={1.5}
-        strokeDasharray="6 4"
-        initial={{ opacity: 0, scale: 0.3 }}
-        animate={{ opacity: 1, scale: 1, rotate: 360 }}
-        transition={{ opacity: { duration: 0.8, delay: 0.3 }, scale: { duration: 0.8, delay: 0.3 }, rotate: { duration: 50, repeat: Infinity, ease: 'linear' } }}
-        style={{ transformOrigin: `${center.x}px ${center.y}px` }}
-      />
-      <motion.ellipse
-        cx={center.x} cy={center.y} rx={160} ry={120}
-        fill="none" stroke="url(#ring2Grad)" strokeWidth={1}
-        strokeDasharray="8 6"
-        initial={{ opacity: 0, scale: 0.3 }}
-        animate={{ opacity: 1, scale: 1, rotate: -360 }}
-        transition={{ opacity: { duration: 0.8, delay: 0.5 }, scale: { duration: 0.8, delay: 0.5 }, rotate: { duration: 80, repeat: Infinity, ease: 'linear' } }}
-        style={{ transformOrigin: `${center.x}px ${center.y}px` }}
-      />
-      <motion.ellipse
-        cx={center.x} cy={center.y} rx={210} ry={160}
-        fill="none" stroke="url(#ring3Grad)" strokeWidth={0.8}
-        strokeDasharray="10 8"
-        initial={{ opacity: 0, scale: 0.3 }}
-        animate={{ opacity: 1, scale: 1, rotate: 360 }}
-        transition={{ opacity: { duration: 0.8, delay: 0.7 }, scale: { duration: 0.8, delay: 0.7 }, rotate: { duration: 120, repeat: Infinity, ease: 'linear' } }}
-        style={{ transformOrigin: `${center.x}px ${center.y}px` }}
-      />
-
-      {/* Connection lines from center to ring1 nodes */}
-      {ring1.map((pt, i) => (
-        <motion.line
-          key={`l1-${i}`}
-          x1={center.x} y1={center.y} x2={pt.x} y2={pt.y}
-          stroke="#0891b2" strokeWidth={0.6} strokeOpacity={0.15}
-          initial={{ pathLength: 0, opacity: 0 }}
-          animate={{ pathLength: 1, opacity: 1 }}
-          transition={{ duration: 1.5, delay: 1 + i * 0.1 }}
-        />
-      ))}
-
-      {/* Cross-connections ring1 to ring2 */}
-      {ring1.map((pt, i) => {
-        const target = ring2[i % ring2.length];
-        return (
-          <motion.line
-            key={`l2-${i}`}
-            x1={pt.x} y1={pt.y} x2={target.x} y2={target.y}
-            stroke="#6366f1" strokeWidth={0.4} strokeOpacity={0.12}
-            initial={{ pathLength: 0, opacity: 0 }}
-            animate={{ pathLength: 1, opacity: 1 }}
-            transition={{ duration: 1.5, delay: 1.5 + i * 0.1 }}
-          />
-        );
-      })}
-
-      {/* Ring 3 nodes */}
-      {ring3.map((pt, i) => (
-        <motion.circle
-          key={`r3-${i}`}
-          cx={pt.x} cy={pt.y} r={3}
-          fill={nodeColors[i % nodeColors.length]}
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: [1, 1.4, 1], opacity: [0.4, 0.7, 0.4] }}
-          transition={{ scale: { duration: 3 + i * 0.3, repeat: Infinity, delay: 2 + i * 0.15 }, opacity: { duration: 3 + i * 0.3, repeat: Infinity, delay: 2 + i * 0.15 } }}
-          style={{ transformOrigin: `${pt.x}px ${pt.y}px` }}
-        />
-      ))}
-
-      {/* Ring 2 nodes */}
-      {ring2.map((pt, i) => (
-        <motion.circle
-          key={`r2-${i}`}
-          cx={pt.x} cy={pt.y} r={5}
-          fill={nodeColors[(i + 3) % nodeColors.length]}
-          filter="url(#softGlow)"
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 0.75 }}
-          transition={{ type: 'spring', stiffness: 150, damping: 12, delay: 0.8 + i * 0.1 }}
-          style={{ transformOrigin: `${pt.x}px ${pt.y}px` }}
-        />
-      ))}
-
-      {/* Ring 1 nodes */}
-      {ring1.map((pt, i) => (
-        <motion.circle
-          key={`r1-${i}`}
-          cx={pt.x} cy={pt.y} r={7}
-          fill={nodeColors[i % nodeColors.length]}
-          filter="url(#softGlow)"
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 0.85 }}
-          transition={{ type: 'spring', stiffness: 180, damping: 10, delay: 0.5 + i * 0.1 }}
-          style={{ transformOrigin: `${pt.x}px ${pt.y}px` }}
-        />
-      ))}
-
-      {/* Center node — big glow */}
-      <motion.circle
-        cx={center.x} cy={center.y} r={18}
-        fill="url(#centerGrad)"
-        filter="url(#heroGlow)"
-        initial={{ scale: 0 }}
-        animate={{ scale: 1 }}
-        transition={{ type: 'spring', stiffness: 120, damping: 8, delay: 0.2 }}
-        style={{ transformOrigin: `${center.x}px ${center.y}px` }}
-      />
-
-      {/* Pulse rings from center */}
-      {[0, 1, 2].map((i) => (
-        <motion.circle
-          key={`pulse-${i}`}
-          cx={center.x} cy={center.y}
-          fill="none" stroke="#0891b2" strokeWidth={1.5}
-          initial={{ r: 18, opacity: 0 }}
-          animate={{ r: [18, 55, 90], opacity: [0.4, 0.15, 0] }}
-          transition={{ duration: 4, repeat: Infinity, delay: i * 1.3, ease: 'easeOut' }}
-        />
-      ))}
-
-      {/* Traveling particles along orbits */}
-      {[0, 1, 2].map((i) => (
-        <motion.circle
-          key={`travel-${i}`}
-          r={2.5}
-          fill="#06b6d4"
-          filter="url(#softGlow)"
-          initial={{ opacity: 0 }}
-          animate={{
-            opacity: [0, 0.9, 0.9, 0],
-            cx: ring1.map((p) => p.x).concat(ring1[0].x),
-            cy: ring1.map((p) => p.y).concat(ring1[0].y),
-          }}
-          transition={{
-            duration: 8,
-            repeat: Infinity,
-            delay: i * 2.7,
-            ease: 'linear',
-          }}
-        />
-      ))}
-    </motion.svg>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════
-   Floating particles background — enhanced
-═══════════════════════════════════════════════════════ */
-function FloatingParticles() {
-  const [particles, setParticles] = useState<
-    { x: number; y: number; size: number; dur: number; delay: number; color: string }[]
-  >([]);
-
-  useEffect(() => {
-    const colors = ['#0891b2', '#06b6d4', '#6366f1', '#8b5cf6', '#0d9488', '#ec4899'];
-    setParticles(
-      Array.from({ length: 40 }, () => ({
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        size: Math.random() * 3 + 1.5,
-        dur: Math.random() * 14 + 8,
-        delay: Math.random() * 6,
-        color: colors[Math.floor(Math.random() * colors.length)],
-      }))
-    );
-  }, []);
-
-  if (!particles.length) return null;
-
-  return (
-    <div className="landing-particles">
-      {particles.map((p, i) => (
-        <motion.div
-          key={i}
-          className="landing-particle"
-          style={{
-            left: `${p.x}%`,
-            top: `${p.y}%`,
-            width: p.size,
-            height: p.size,
-            background: p.color,
-          }}
-          animate={{
-            y: [0, -30, 0],
-            x: [0, Math.random() * 10 - 5, 0],
-            opacity: [0.08, 0.35, 0.08],
-          }}
-          transition={{ duration: p.dur, repeat: Infinity, delay: p.delay, ease: 'easeInOut' }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════
    Animated stat counter
 ═══════════════════════════════════════════════════════ */
 function AnimatedStat({ value, label, suffix = '' }: { value: number; label: string; suffix?: string }) {
@@ -377,7 +120,7 @@ function AnimatedStat({ value, label, suffix = '' }: { value: number; label: str
 }
 
 /* ═══════════════════════════════════════════════════════
-   Feature card — glassmorphism + glow
+   Feature card — dark glassmorphism
 ═══════════════════════════════════════════════════════ */
 function FeatureCard({ feature, index }: { feature: (typeof features)[0]; index: number }) {
   const ref = useRef(null);
@@ -399,7 +142,6 @@ function FeatureCard({ feature, index }: { feature: (typeof features)[0]; index:
         '--card-color': feature.color,
       } as React.CSSProperties}
     >
-      {/* Top gradient line */}
       <motion.div
         className="feature-card-glow"
         style={{ background: feature.gradient }}
@@ -499,29 +241,6 @@ function Marquee() {
 }
 
 /* ═══════════════════════════════════════════════════════
-   Mouse-following gradient on hero
-═══════════════════════════════════════════════════════ */
-function useMouseGlow(ref: React.RefObject<HTMLElement | null>) {
-  const [pos, setPos] = useState({ x: 50, y: 50 });
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const handler = (e: MouseEvent) => {
-      const rect = el.getBoundingClientRect();
-      setPos({
-        x: ((e.clientX - rect.left) / rect.width) * 100,
-        y: ((e.clientY - rect.top) / rect.height) * 100,
-      });
-    };
-    el.addEventListener('mousemove', handler);
-    return () => el.removeEventListener('mousemove', handler);
-  }, [ref]);
-
-  return pos;
-}
-
-/* ═══════════════════════════════════════════════════════
    Landing Page
 ═══════════════════════════════════════════════════════ */
 export default function LandingPage() {
@@ -533,7 +252,6 @@ export default function LandingPage() {
   const heroOpacity = useTransform(scrollYProgress, [0, 1], [1, 0]);
   const heroScale = useTransform(scrollYProgress, [0, 1], [1, 0.92]);
   const heroY = useTransform(scrollYProgress, [0, 1], [0, 80]);
-  const mousePos = useMouseGlow(heroRef);
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -545,6 +263,11 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
+      {/* ─── Full-page starfield background (fixed, persists while scrolling) ─── */}
+      <div className="landing-starfield-bg">
+        <FuturisticHomeBackground />
+      </div>
+
       {/* ─── Navigation ─── */}
       <nav className={`landing-nav ${scrolled ? 'landing-nav-scrolled' : ''}`}>
         <div className="landing-nav-brand">
@@ -556,8 +279,11 @@ export default function LandingPage() {
         <div className={`landing-nav-links ${mobileMenuOpen ? 'landing-nav-open' : ''}`}>
           <a href="#features" className="landing-nav-link" onClick={() => setMobileMenuOpen(false)}>Features</a>
           <a href="#how-it-works" className="landing-nav-link" onClick={() => setMobileMenuOpen(false)}>How it works</a>
-          <Link href="/search?nav=open" className="btn btn-primary landing-btn-sm" onClick={() => setMobileMenuOpen(false)}>
+          <Link href="/search?nav=open" className="btn-nav-futuristic" onClick={() => setMobileMenuOpen(false)}>
             Get Started
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M7 17L17 7"/><path d="M7 7h10v10"/>
+            </svg>
           </Link>
         </div>
         <button
@@ -577,37 +303,7 @@ export default function LandingPage() {
         className="landing-hero"
         style={{ opacity: heroOpacity, scale: heroScale, y: heroY }}
       >
-        {/* Mouse-following gradient */}
-        <div
-          className="hero-mouse-glow"
-          style={{
-            background: `radial-gradient(600px circle at ${mousePos.x}% ${mousePos.y}%, rgba(8,145,178,0.08), transparent 60%)`,
-          }}
-        />
-
-        {/* Mesh gradient bg */}
-        <div className="hero-mesh-bg" />
-
-        {/* Background glows */}
-        <motion.div
-          className="hero-bg-glow hero-glow-1"
-          animate={{ x: [0, 30, -20, 0], y: [0, -20, 30, 0] }}
-          transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <motion.div
-          className="hero-bg-glow hero-glow-2"
-          animate={{ x: [0, -25, 15, 0], y: [0, 25, -15, 0] }}
-          transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <motion.div
-          className="hero-bg-glow hero-glow-3"
-          animate={{ x: [0, 20, -30, 0], y: [0, -30, 20, 0], scale: [1, 1.2, 0.9, 1] }}
-          transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
-        />
-
-        <FloatingParticles />
-
-        {/* Hero content */}
+        {/* Hero content — centered */}
         <div className="landing-hero-content">
           <motion.h1
             className="hero-heading"
@@ -660,35 +356,6 @@ export default function LandingPage() {
             <AnimatedStat value={6} label="Analysis Tools" />
           </motion.div>
         </div>
-
-        {/* Constellation visual */}
-        <motion.div
-          className="landing-hero-visual"
-          initial={{ opacity: 0, scale: 0.7, rotate: -5 }}
-          animate={{ opacity: 1, scale: 1, rotate: 0 }}
-          transition={{ duration: 1.2, delay: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-        >
-          <div className="hero-visual-container">
-            <HeroConstellation />
-            {/* Glass card floating over the constellation */}
-            <motion.div
-              className="hero-glass-card"
-              animate={{ y: [0, -12, 0] }}
-              transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              <div className="glass-card-dot" style={{ background: '#10b981' }} />
-              <span>Paper analyzed successfully</span>
-            </motion.div>
-            <motion.div
-              className="hero-glass-card hero-glass-card-2"
-              animate={{ y: [0, 10, 0] }}
-              transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut', delay: 1.5 }}
-            >
-              <div className="glass-card-dot" style={{ background: '#6366f1' }} />
-              <span>12 similar papers found</span>
-            </motion.div>
-          </div>
-        </motion.div>
       </motion.section>
 
       {/* ─── Marquee divider ─── */}

@@ -121,9 +121,9 @@ export default function SummaryPanel({
             <span className="spinner" />
             <span className="summary-page-status" style={{ fontSize: '.85rem' }}>{statusMsg}</span>
             <button
-              className="btn btn-secondary"
+              className="btn btn-secondary analyze-back-btn"
               onClick={handleStop}
-              style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: '.8rem' }}
+              style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: '.8rem', marginBottom: 0 }}
             >
               Stop
             </button>
@@ -145,22 +145,31 @@ export default function SummaryPanel({
         </div>
       )}
 
-      {sections.map((section, i) => {
-        const bullets = section.summary
-          .split('\n')
-          .map((l) => l.replace(/^[-•*]\s*/, '').trim())
-          .filter(Boolean);
-        return (
-          <div key={i} className="section-card summary-page-section-card" style={{ animation: 'fadeSlideIn .4s ease' }}>
-            <div className="section-title">{section.title}</div>
-            <ul style={{ fontSize: '.9rem', lineHeight: 1.6, paddingLeft: '1.25rem', margin: 0, listStyleType: 'disc' }}>
-              {bullets.map((b, j) => (
-                <li key={j} style={{ marginBottom: '.35rem' }}>{b}</li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      {sections.length > 0 && (
+        <div className="summary-timeline-rail">
+          {sections.map((section, i) => {
+            const bullets = section.summary
+              .split('\n')
+              .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+              .filter(Boolean);
+            return (
+              <div
+                key={i}
+                className="summary-timeline-item"
+                style={{ animation: 'fadeSlideIn .4s ease both', animationDelay: `${i * 0.06}s` }}
+              >
+                <span className="summary-timeline-dot" />
+                <h4 className="summary-timeline-title">{section.title}</h4>
+                <ul className="summary-timeline-bullets">
+                  {bullets.map((b, j) => (
+                    <li key={j}>{b}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {sections.length > 0 && !loading && !isComplete && (
         <button className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={handleContinue}>

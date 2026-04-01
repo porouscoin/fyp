@@ -699,6 +699,8 @@ export default function PaperSimilarityGraph({
           step={5}
           value={threshold}
           onChange={(e) => setThreshold(Number(e.target.value))}
+          aria-label={`Similarity threshold: ${threshold}%`}
+          title={`Similarity threshold: ${threshold}%`}
           style={{
             width: '100%',
             accentColor: 'var(--primary)',

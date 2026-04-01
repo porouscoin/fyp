@@ -4,6 +4,16 @@ import { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
 import type { ClusterData } from '@/lib/types';
 
+// ── Color tokens matching PaperSimilarityGraph ──────────────────────────────
+const COLOR_CENTER    = '#f8fafc';                 // white  – Your Paper node
+const COLOR_ASSIGNED  = '#0f766e';                 // dark teal-green – assigned cluster
+const COLOR_OTHER     = '#99f6e4';                 // light teal-green – other clusters
+const COLOR_CENTER_STROKE   = 'rgba(94,234,212,0.75)';
+const COLOR_ASSIGNED_STROKE = 'rgba(20,184,166,0.55)';
+const COLOR_OTHER_STROKE    = 'rgba(94,234,212,0.18)';
+
+const CENTER_R = 28;
+
 interface Props {
   clusterData: ClusterData[];
   paperTitle: string;
@@ -18,7 +28,9 @@ interface GraphNode extends d3.SimulationNodeDatum {
   type: 'paper' | 'cluster';
   label: string;
   topicName?: string;
-  size: number;
+  r: number;
+  fill: string;
+  stroke: string;
   similarity: number;
   papersCount?: number;
   isAssigned: boolean;
@@ -28,7 +40,11 @@ interface GraphNode extends d3.SimulationNodeDatum {
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   weight: number;
   strokeWidth: number;
-  isMostSimilar: boolean;
+  opacity: number;
+}
+
+function truncate(str: string, n: number): string {
+  return str.length > n ? str.slice(0, n) + '…' : str;
 }
 
 export default function NetworkGraph({
@@ -45,38 +61,42 @@ export default function NetworkGraph({
   useEffect(() => {
     if (!svgRef.current || !containerRef.current || clusterData.length === 0) return;
 
-    const width = containerRef.current.clientWidth || 800;
-    const height = 500;
+    const W = containerRef.current.clientWidth || 800;
+    const H = 520;
 
-    // --- Build nodes ---
-    const nodes: GraphNode[] = [];
-
-    // Center node = the analyzed paper
-    nodes.push({
-      id: 'paper',
-      type: 'paper',
-      label: 'Your Paper',
-      topicName: paperTitle,
-      size: 22,
-      similarity: 1,
-      isAssigned: false,
-    });
-
-    // Similarity range for scaling
+    // ── Build nodes ──────────────────────────────────────────────────────────
     const similarities = clusterData.map((c) => c.similarity);
     const maxSim = Math.max(...similarities);
     const minSim = Math.min(...similarities);
     const simRange = maxSim - minSim || 1;
 
+    const nodes: GraphNode[] = [];
+
+    nodes.push({
+      id: 'paper',
+      type: 'paper',
+      label: 'Your Paper',
+      topicName: paperTitle,
+      r: CENTER_R,
+      fill: COLOR_CENTER,
+      stroke: COLOR_CENTER_STROKE,
+      similarity: 1,
+      isAssigned: false,
+    });
+
     clusterData.forEach((cluster) => {
       const topicName =
         clusterTopics[String(cluster.cluster_id)] || cluster.topic_name || `Cluster ${cluster.cluster_id}`;
+      const normalised = (cluster.similarity - minSim) / simRange;
+      const r = Math.max(12, Math.min(26, 12 + normalised * 14));
       nodes.push({
         id: `cluster_${cluster.cluster_id}`,
         type: 'cluster',
         label: `Cluster ${cluster.cluster_id}`,
         topicName,
-        size: Math.max(10, Math.min(28, cluster.size * 2)),
+        r,
+        fill: cluster.is_assigned ? COLOR_ASSIGNED : COLOR_OTHER,
+        stroke: cluster.is_assigned ? COLOR_ASSIGNED_STROKE : COLOR_OTHER_STROKE,
         similarity: cluster.similarity,
         papersCount: cluster.size,
         isAssigned: cluster.is_assigned,
@@ -84,53 +104,76 @@ export default function NetworkGraph({
       });
     });
 
-    // --- Build links ---
+    // ── Build links ──────────────────────────────────────────────────────────
     const links: GraphLink[] = clusterData.map((cluster) => {
       const normalised = (cluster.similarity - minSim) / simRange;
-      const strokeWidth = 2 + normalised * 10; // 2-12
       return {
         source: 'paper',
         target: `cluster_${cluster.cluster_id}`,
         weight: cluster.similarity,
-        strokeWidth,
-        isMostSimilar: cluster.similarity === maxSim,
+        strokeWidth: 1.5 + normalised * 7,
+        opacity: 0.25 + normalised * 0.55,
       };
     });
 
-    // --- D3 render ---
+    // ── D3 render ────────────────────────────────────────────────────────────
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
-    svg.attr('viewBox', `0 0 ${width} ${height}`);
+    svg.attr('viewBox', `0 0 ${W} ${H}`);
 
-    const g = svg.append('g');
+    // ── Defs / glow filters ──
+    const defs = svg.append('defs');
 
-    // Zoom & pan
+    const glowFilter = defs
+      .append('filter').attr('id', 'ng-glow')
+      .attr('x', '-50%').attr('y', '-50%')
+      .attr('width', '200%').attr('height', '200%');
+    glowFilter.append('feGaussianBlur').attr('in', 'SourceGraphic').attr('stdDeviation', '5').attr('result', 'blur');
+    const m1 = glowFilter.append('feMerge');
+    m1.append('feMergeNode').attr('in', 'blur');
+    m1.append('feMergeNode').attr('in', 'SourceGraphic');
+
+    const centerGlow = defs
+      .append('filter').attr('id', 'ng-center-glow')
+      .attr('x', '-80%').attr('y', '-80%')
+      .attr('width', '260%').attr('height', '260%');
+    centerGlow.append('feGaussianBlur').attr('in', 'SourceGraphic').attr('stdDeviation', '8').attr('result', 'blur');
+    const m2 = centerGlow.append('feMerge');
+    m2.append('feMergeNode').attr('in', 'blur');
+    m2.append('feMergeNode').attr('in', 'SourceGraphic');
+
+    const g = svg.append('g').attr('class', 'ng-root');
+
+    // ── Zoom ──
     svg.call(
       d3.zoom<SVGSVGElement, unknown>()
         .scaleExtent([0.3, 3])
         .on('zoom', (e) => g.attr('transform', e.transform)),
     );
 
-    // Tooltip
-    const tooltipId = `graph-tooltip-${Date.now()}`;
-    d3.select(`#${tooltipId}`).remove();
-    const tooltip = d3
+    // ── Tooltip (fixed, matching PSG style) ──
+    const ttId = 'ng-tooltip';
+    d3.select(`#${ttId}`).remove();
+    const tt = d3
       .select('body')
       .append('div')
-      .attr('id', tooltipId)
-      .style('position', 'absolute')
-      .style('padding', '8px 12px')
-      .style('background', 'rgba(30,41,59,.95)')
-      .style('border', '1px solid #475569')
-      .style('border-radius', '8px')
+      .attr('id', ttId)
+      .style('position', 'fixed')
+      .style('padding', '10px 14px')
+      .style('background', 'rgba(5,15,35,0.97)')
+      .style('border', '1px solid rgba(148,163,184,0.35)')
+      .style('border-radius', '10px')
       .style('color', '#e2e8f0')
       .style('font-size', '12px')
-      .style('line-height', '1.5')
+      .style('line-height', '1.55')
       .style('pointer-events', 'none')
-      .style('opacity', 0)
-      .style('z-index', '200');
+      .style('opacity', '0')
+      .style('z-index', '9999')
+      .style('max-width', '250px')
+      .style('box-shadow', '0 8px 24px rgba(0,0,0,0.5)')
+      .style('transition', 'opacity .15s');
 
-    // Simulation
+    // ── Simulation ──
     const simulation = d3
       .forceSimulation<GraphNode>(nodes)
       .force(
@@ -138,182 +181,219 @@ export default function NetworkGraph({
         d3
           .forceLink<GraphNode, GraphLink>(links)
           .id((d) => d.id)
-          .distance(130),
+          .distance((d) => {
+            const lk = d as GraphLink;
+            return 110 + (1 - lk.weight) * 90;
+          }),
       )
-      .force('charge', d3.forceManyBody().strength(-350))
-      .force('center', d3.forceCenter(width / 2, height / 2))
-      .force('collision', d3.forceCollide<GraphNode>().radius((d) => d.size + 8));
+      .force('charge', d3.forceManyBody().strength(-320))
+      .force('center', d3.forceCenter(W / 2, H / 2))
+      .force('collision', d3.forceCollide<GraphNode>().radius((d) => d.r + 12));
 
-    // Links
-    const link = g
+    // ── Links ──
+    const linkSel = g
       .append('g')
-      .selectAll('line')
+      .attr('class', 'ng-links')
+      .selectAll<SVGLineElement, GraphLink>('line')
       .data(links)
       .join('line')
-      .attr('stroke', (d) => (d.isMostSimilar ? '#6366f1' : '#64748b'))
-      .attr('stroke-opacity', (d) => (d.isMostSimilar ? 0.9 : 0.6))
-      .attr('stroke-width', (d) => d.strokeWidth);
+      .attr('stroke', (d) => {
+        const tid = typeof d.target === 'object' ? (d.target as GraphNode).id : d.target;
+        return nodes.find((n) => n.id === tid)?.fill ?? '#64748b';
+      })
+      .attr('stroke-opacity', (d) => d.opacity)
+      .attr('stroke-width', (d) => d.strokeWidth)
+      .attr('stroke-linecap', 'round');
 
-    // Link similarity labels
-    const linkLabels = g
+    // ── Link similarity labels ──
+    const linkLabelSel = g
       .append('g')
-      .selectAll('text')
+      .attr('class', 'ng-link-labels')
+      .selectAll<SVGTextElement, GraphLink>('text')
       .data(links)
       .join('text')
       .text((d) => `${(d.weight * 100).toFixed(0)}%`)
-      .attr('font-size', '10px')
-      .attr('font-weight', '600')
-      .attr('fill', '#475569')
+      .attr('font-size', '9px')
+      .attr('fill', 'rgba(148,163,184,0.7)')
       .attr('text-anchor', 'middle')
       .style('pointer-events', 'none');
 
-    // Nodes
-    const node = g
+    // ── Nodes ──
+    const nodeSel = g
       .append('g')
+      .attr('class', 'ng-nodes')
       .selectAll<SVGCircleElement, GraphNode>('circle')
       .data(nodes)
       .join('circle')
-      .attr('r', (d) => d.size)
-      .attr('fill', (d) => {
-        if (d.type === 'paper') return '#ef4444';
-        if (d.isAssigned) return '#6366f1';
-        return '#64748b';
-      })
-      .attr('stroke', (d) => {
-        if (d.type === 'paper') return '#fca5a5';
-        if (d.isAssigned) return '#818cf8';
-        return '#94a3b8';
-      })
-      .attr('stroke-width', (d) => (d.type === 'paper' || d.isAssigned ? 3 : 2))
+      .attr('r', (d) => d.r)
+      .attr('fill', (d) => d.fill)
+      .attr('stroke', (d) => d.stroke)
+      .attr('stroke-width', (d) => (d.type === 'paper' || d.isAssigned ? 3 : 1.5))
+      .attr('filter', (d) => (d.type === 'paper' ? 'url(#ng-center-glow)' : null))
       .style('cursor', (d) => (d.type === 'cluster' ? 'pointer' : 'default'))
-      .on('mouseover', function (event, d) {
-        d3.select(this).transition().duration(150).attr('r', d.size + 4);
-
-        let html: string;
+      .on('mouseover', function (ev, d) {
+        d3.select(this).transition().duration(120).attr('r', d.r + 5);
         if (d.type === 'paper') {
-          const short = paperTitle.length > 60 ? paperTitle.slice(0, 60) + '...' : paperTitle;
-          html = `<strong>Your Paper</strong><br/>${short}`;
+          tt.html(
+            `<div style="font-weight:700;margin-bottom:4px;line-height:1.35">${truncate(paperTitle, 68)}</div>` +
+            `<div style="font-size:11px;font-weight:700;color:#5eead4">📍 Your Paper</div>`,
+          ).style('opacity', '1').style('left', `${ev.clientX + 16}px`).style('top', `${ev.clientY - 12}px`);
         } else {
-          html =
-            `<strong>${d.topicName}</strong><br/>` +
-            `Papers: ${d.papersCount}<br/>` +
-            `Similarity: ${(d.similarity * 100).toFixed(1)}%` +
-            (d.isAssigned ? '<br/><span style="color:#818cf8">\u2605 Assigned cluster</span>' : '') +
-            (wordclouds[String(d.clusterId)] ? '<br/><em style="color:#94a3b8">Click to view wordcloud</em>' : '');
+          tt.html(
+            `<div style="font-weight:700;margin-bottom:4px;line-height:1.35">${truncate(d.topicName ?? d.label, 68)}</div>` +
+            `<div style="color:#94a3b8;font-size:11px;margin-bottom:2px">Papers: ${d.papersCount}</div>` +
+            `<div style="font-size:11px;font-weight:700;color:${d.fill}">Similarity: ${(d.similarity * 100).toFixed(1)}%</div>` +
+            (d.isAssigned ? `<div style="font-size:11px;color:#5eead4;margin-top:3px">★ Assigned cluster</div>` : '') +
+            (wordclouds[String(d.clusterId)] ? `<div style="font-size:11px;color:#94a3b8;margin-top:3px;font-style:italic">Click to view wordcloud</div>` : ''),
+          ).style('opacity', '1').style('left', `${ev.clientX + 16}px`).style('top', `${ev.clientY - 12}px`);
         }
-
-        tooltip
-          .html(html)
-          .style('left', event.pageX + 14 + 'px')
-          .style('top', event.pageY - 10 + 'px')
-          .transition()
-          .duration(150)
-          .style('opacity', 1);
       })
-      .on('mousemove', function (event) {
-        tooltip.style('left', event.pageX + 14 + 'px').style('top', event.pageY - 10 + 'px');
+      .on('mousemove', function (ev) {
+        tt.style('left', `${ev.clientX + 16}px`).style('top', `${ev.clientY - 12}px`);
       })
       .on('mouseout', function (_, d) {
-        d3.select(this).transition().duration(150).attr('r', d.size);
-        tooltip.transition().duration(200).style('opacity', 0);
+        d3.select(this)
+          .transition().duration(120)
+          .attr('r', d.r)
+          .attr('filter', d.type === 'paper' ? 'url(#ng-center-glow)' : null);
+        tt.style('opacity', '0');
       })
       .on('click', function (_, d) {
         if (d.type === 'cluster' && d.clusterId !== undefined) {
           const cid = String(d.clusterId);
           const b64 = wordclouds[cid];
-          if (b64 && onWordcloudClick) {
-            onWordcloudClick(cid, b64);
-          }
+          if (b64 && onWordcloudClick) onWordcloudClick(cid, b64);
         }
       })
       .call(
         d3
           .drag<SVGCircleElement, GraphNode>()
-          .on('start', (event, d) => {
-            if (!event.active) simulation.alphaTarget(0.3).restart();
-            d.fx = d.x;
-            d.fy = d.y;
+          .on('start', (ev, d) => {
+            if (!ev.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x; d.fy = d.y;
           })
-          .on('drag', (event, d) => {
-            d.fx = event.x;
-            d.fy = event.y;
-          })
-          .on('end', (event, d) => {
-            if (!event.active) simulation.alphaTarget(0);
-            d.fx = null;
-            d.fy = null;
+          .on('drag', (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+          .on('end', (ev, d) => {
+            if (!ev.active) simulation.alphaTarget(0);
+            d.fx = null; d.fy = null;
           }),
       );
 
-    // Node labels (topic names)
-    const labels = g
+    // ── Node labels ──
+    const labelSel = g
       .append('g')
-      .selectAll('text')
+      .attr('class', 'ng-labels')
+      .selectAll<SVGTextElement, GraphNode>('text')
       .data(nodes)
       .join('text')
-      .text((d) => {
-        if (d.type === 'paper') return 'Your Paper';
-        const name = d.topicName || '';
-        return name.length > 22 ? name.slice(0, 22) + '...' : name;
-      })
-      .attr('font-size', (d) => (d.type === 'paper' ? '12px' : '10px'))
-      .attr('font-weight', (d) => (d.type === 'paper' || d.isAssigned ? '600' : '500'))
-      .attr('fill', '#334155')
+      .text((d) => (d.type === 'paper' ? 'Your Paper' : truncate(d.topicName ?? d.label, 18)))
+      .attr('font-size', (d) => (d.type === 'paper' ? '11px' : '9px'))
+      .attr('font-weight', (d) => (d.type === 'paper' || d.isAssigned ? '700' : '500'))
+      .attr('fill', '#cbd5e1')
       .attr('text-anchor', 'middle')
       .style('pointer-events', 'none');
 
-    // Tick
+    // ── Tick ──
     simulation.on('tick', () => {
-      link
+      linkSel
         .attr('x1', (d) => (d.source as GraphNode).x!)
         .attr('y1', (d) => (d.source as GraphNode).y!)
         .attr('x2', (d) => (d.target as GraphNode).x!)
         .attr('y2', (d) => (d.target as GraphNode).y!);
 
-      linkLabels
+      linkLabelSel
         .attr('x', (d) => ((d.source as GraphNode).x! + (d.target as GraphNode).x!) / 2)
-        .attr('y', (d) => ((d.source as GraphNode).y! + (d.target as GraphNode).y!) / 2 - 5);
+        .attr('y', (d) => ((d.source as GraphNode).y! + (d.target as GraphNode).y!) / 2 - 4);
 
-      node
-        .attr('cx', (d) => Math.max(d.size, Math.min(width - d.size, d.x!)))
-        .attr('cy', (d) => Math.max(d.size, Math.min(height - d.size, d.y!)));
+      nodeSel
+        .attr('cx', (d) => Math.max(d.r, Math.min(W - d.r, d.x!)))
+        .attr('cy', (d) => Math.max(d.r, Math.min(H - d.r, d.y!)));
 
-      labels
-        .attr('x', (d) => Math.max(d.size, Math.min(width - d.size, d.x!)))
-        .attr('y', (d) => Math.max(d.size, Math.min(height - d.size, d.y!)) + d.size + 14);
+      labelSel
+        .attr('x', (d) => Math.max(d.r, Math.min(W - d.r, d.x!)))
+        .attr('y', (d) => Math.max(d.r, Math.min(H - d.r, d.y!)) + d.r + 14);
     });
+
+    // ── Entrance animation ──
+    nodeSel
+      .attr('opacity', 0)
+      .transition().duration(550).delay((_, i) => i * 35)
+      .attr('opacity', 1);
+    linkSel.attr('opacity', 0).transition().duration(700).delay(150).attr('opacity', 1);
 
     return () => {
       simulation.stop();
-      tooltip.remove();
+      d3.select(`#${ttId}`).remove();
     };
   }, [clusterData, paperTitle, clusterTopics, assignedCluster, wordclouds, onWordcloudClick]);
 
   return (
-    <div className="card">
-      <h3 className="card-title">🕸️ Cluster Network</h3>
+    <div className="card psg-root-card" style={{ position: 'relative', overflow: 'visible' }}>
+      <h3 className="card-title" style={{ marginBottom: '1.25rem' }}>🕸️ Cluster Network</h3>
 
-      {/* Legend */}
-      <div style={{ display: 'flex', gap: '1.25rem', marginBottom: '1rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '.35rem' }}>
-          <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
+      {/* ── Legend ── */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '1.25rem',
+          marginBottom: '0.875rem',
+          flexWrap: 'wrap',
+          fontSize: '11px',
+          color: 'var(--text-muted)',
+          alignItems: 'center',
+          padding: '8px 12px',
+          background: 'rgba(15,23,42,0.4)',
+          borderRadius: 8,
+          border: '1px solid var(--border)',
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ width: 9, height: 9, borderRadius: '50%', background: COLOR_CENTER, border: `1.5px solid ${COLOR_CENTER_STROKE}`, display: 'inline-block', flexShrink: 0 }} />
           Your Paper
         </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '.35rem' }}>
-          <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#6366f1', display: 'inline-block' }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ width: 9, height: 9, borderRadius: '50%', background: COLOR_ASSIGNED, border: `1.5px solid ${COLOR_ASSIGNED_STROKE}`, display: 'inline-block', flexShrink: 0 }} />
           Assigned Cluster
         </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '.35rem' }}>
-          <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#64748b', display: 'inline-block' }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ width: 9, height: 9, borderRadius: '50%', background: COLOR_OTHER, border: `1.5px solid rgba(94,234,212,0.35)`, display: 'inline-block', flexShrink: 0 }} />
           Other Clusters
         </span>
-        <span style={{ color: 'var(--text-muted)' }}>
-          Line thickness = similarity · Click cluster to view wordcloud
+        <span style={{ marginLeft: 'auto', fontStyle: 'italic', opacity: 0.7 }}>
+          Line thickness = similarity · Click cluster for wordcloud
         </span>
       </div>
 
-      <div className="network-container" ref={containerRef}>
-        <svg ref={svgRef} style={{ width: '100%', height: '500px' }} />
+      {/* ── Graph SVG ── */}
+      <div
+        ref={containerRef}
+        style={{
+          position: 'relative',
+          borderRadius: 12,
+          overflow: 'hidden',
+          background: 'rgba(5,15,35,0.6)',
+          border: '1px solid rgba(148,163,184,0.18)',
+          boxShadow: 'inset 0 2px 12px rgba(0,0,0,0.3)',
+        }}
+      >
+        <svg ref={svgRef} style={{ width: '100%', height: 520, display: 'block' }} />
+        {clusterData.length === 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--text-muted)',
+              fontSize: '13px',
+              gap: 8,
+            }}
+          >
+            <span>No cluster data available.</span>
+          </div>
+        )}
       </div>
     </div>
   );
