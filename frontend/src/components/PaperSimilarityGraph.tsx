@@ -699,6 +699,8 @@ export default function PaperSimilarityGraph({
           step={5}
           value={threshold}
           onChange={(e) => setThreshold(Number(e.target.value))}
+          aria-label={`Similarity threshold: ${threshold}%`}
+          title={`Similarity threshold: ${threshold}%`}
           style={{
             width: '100%',
             accentColor: 'var(--primary)',
@@ -979,8 +981,7 @@ export default function PaperSimilarityGraph({
 
 
               {/* Abstract */}
-              {selected.paper?.abstract &&
-                selected.paper.abstract !== 'Click to load abstract...' && (
+              {selected.paper?.abstract && (
                   <div style={{ marginBottom: '1.25rem' }}>
                     <div
                       style={{

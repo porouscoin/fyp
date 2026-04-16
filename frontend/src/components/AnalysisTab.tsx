@@ -1,16 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { StatusData, SearchResult, Paper } from '@/lib/types';
 import { useLibrary } from '@/lib/LibraryContext';
 import KeywordSearch from './KeywordSearch';
 import PdfUpload from './PdfUpload';
 import ArxivAnalyze from './ArxivAnalyze';
-import QuerySearch from './QuerySearch';
 import FuturisticHomeBackground from './FuturisticHomeBackground';
 
-type InputMode = 'keywords' | 'query' | 'upload' | 'arxiv';
+type InputMode = 'keywords' | 'upload' | 'arxiv';
 
 const fadeSlide = {
   initial: { opacity: 0, y: 12 },
@@ -37,7 +37,11 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
   const [mode, setMode] = useState<InputMode>('keywords');
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
   const { addPaper, isInLibrary } = useLibrary();
+
+  // Portal requires document to be available (client-side only)
+  useEffect(() => { setMounted(true); }, []);
 
   const isReady = status?.status === 'ready';
 
@@ -48,23 +52,16 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
   };
 
   const hasResults = !!(searchResult?.papers && searchResult.papers.length > 0) || !!searchResult?.error;
-  const showBackground = showFuturisticBackground;
 
   return (
     <div className={`analysis-tab-root ${hasResults ? 'has-results' : ''} ${showFuturisticBackground ? 'futuristic-home' : ''}`}>
-      <AnimatePresence>
-        {showBackground && (
-          <motion.div
-            className="futuristic-bg-layer"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            <FuturisticHomeBackground />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Background rendered via portal at document.body to escape all stacking contexts */}
+      {showFuturisticBackground && mounted && createPortal(
+        <div className="futuristic-bg-layer">
+          <FuturisticHomeBackground />
+        </div>,
+        document.body,
+      )}
 
       {/* Search zone — vertically above center when no results */}
       <div className="search-zone">
@@ -79,9 +76,6 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
         <div className="input-mode-pill-bar">
           <button className={`input-mode-pill ${mode === 'keywords' ? 'active' : ''}`} onClick={() => setMode('keywords')}>
             Keyword
-          </button>
-          <button className={`input-mode-pill ${mode === 'query' ? 'active' : ''}`} onClick={() => setMode('query')}>
-            AI Query
           </button>
           <button className={`input-mode-pill ${mode === 'arxiv' ? 'active' : ''}`} onClick={() => setMode('arxiv')}>
             Arxiv ID
@@ -106,14 +100,6 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
                 disabled={!isReady}
                 onResult={setSearchResult}
                 onAnalyze={(url) => { setMode('arxiv'); }}
-              />
-            </motion.div>
-          )}
-          {mode === 'query' && (
-            <motion.div key="query" {...fadeSlide}>
-              <QuerySearch
-                disabled={!isReady}
-                onResult={setSearchResult}
               />
             </motion.div>
           )}

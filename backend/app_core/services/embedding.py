@@ -18,14 +18,14 @@ class Embedding:
         if not chunks:
             chunks = ["empty document"]
 
-        print(f"🔤 Processing {len(chunks)} chunks for embedding")
+        print(f" Processing {len(chunks)} chunks for embedding")
         batch_size = 16 if len(chunks) > 20 else 32
         collected = []
 
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
             print(
-                "📊 Processing batch"
+                " Processing batch"
                 f" {start // batch_size + 1}/" f"{(len(chunks) + batch_size - 1) // batch_size}"
             )
             try:
