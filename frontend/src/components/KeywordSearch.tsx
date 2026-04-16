@@ -96,7 +96,7 @@ export default function KeywordSearch({ disabled, onResult, onKeywordsChange }: 
           <input
             id="keyword-max-results"
             className="input"
-            type="number" min={1} max={100}
+            type="number" min={1} max={25}
             value={maxResults}
             onChange={(e) => setMaxResults(Number(e.target.value))}
             disabled={disabled}

@@ -1201,6 +1201,36 @@ a:hover {
   stroke: #f8fafc;
 }
 
+/* Filter panel — match navbar dark background */
+.analysis-tab-root.futuristic-home .keyword-filter-panel {
+  background: linear-gradient(180deg, #050b20 0%, #07153a 55%, #0a1f4f 100%);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.analysis-tab-root.futuristic-home .keyword-field-label {
+  color: #e2e8f0;
+}
+
+.analysis-tab-root.futuristic-home .keyword-filter-panel .input {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #f8fafc;
+}
+
+.analysis-tab-root.futuristic-home .keyword-filter-panel .input::placeholder {
+  color: rgba(226, 232, 240, 0.45);
+}
+
+.analysis-tab-root.futuristic-home .keyword-filter-panel .input:focus {
+  border-color: rgba(125, 211, 252, 0.45);
+  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.18);
+}
+
+.analysis-tab-root.futuristic-home .keyword-filter-panel .input option {
+  background: #07153a;
+  color: #f8fafc;
+}
+
 .futuristic-home-bg {
   position: absolute;
   inset: 0;

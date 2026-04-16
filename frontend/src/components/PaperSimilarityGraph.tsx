@@ -981,8 +981,7 @@ export default function PaperSimilarityGraph({
 
 
               {/* Abstract */}
-              {selected.paper?.abstract &&
-                selected.paper.abstract !== 'Click to load abstract...' && (
+              {selected.paper?.abstract && (
                   <div style={{ marginBottom: '1.25rem' }}>
                     <div
                       style={{

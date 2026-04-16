@@ -8,10 +8,9 @@ import { useLibrary } from '@/lib/LibraryContext';
 import KeywordSearch from './KeywordSearch';
 import PdfUpload from './PdfUpload';
 import ArxivAnalyze from './ArxivAnalyze';
-import QuerySearch from './QuerySearch';
 import FuturisticHomeBackground from './FuturisticHomeBackground';
 
-type InputMode = 'keywords' | 'query' | 'upload' | 'arxiv';
+type InputMode = 'keywords' | 'upload' | 'arxiv';
 
 const fadeSlide = {
   initial: { opacity: 0, y: 12 },
@@ -78,9 +77,6 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
           <button className={`input-mode-pill ${mode === 'keywords' ? 'active' : ''}`} onClick={() => setMode('keywords')}>
             Keyword
           </button>
-          <button className={`input-mode-pill ${mode === 'query' ? 'active' : ''}`} onClick={() => setMode('query')}>
-            AI Query
-          </button>
           <button className={`input-mode-pill ${mode === 'arxiv' ? 'active' : ''}`} onClick={() => setMode('arxiv')}>
             Arxiv ID
           </button>
@@ -104,14 +100,6 @@ export default function AnalysisTab({ status, showFuturisticBackground = false }
                 disabled={!isReady}
                 onResult={setSearchResult}
                 onAnalyze={(url) => { setMode('arxiv'); }}
-              />
-            </motion.div>
-          )}
-          {mode === 'query' && (
-            <motion.div key="query" {...fadeSlide}>
-              <QuerySearch
-                disabled={!isReady}
-                onResult={setSearchResult}
               />
             </motion.div>
           )}
